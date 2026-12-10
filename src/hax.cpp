@@ -135,6 +135,22 @@ namespace
         }
     }
 
+    bool PollChatInputState()
+    {
+        static bool chatInputOpen = false;
+        if (!IsGameFocused())
+        {
+            chatInputOpen = false;
+            return false;
+        }
+
+        if ((GetAsyncKeyState(VK_RETURN) & 1) != 0)
+            chatInputOpen = !chatInputOpen;
+        if ((GetAsyncKeyState(VK_ESCAPE) & 1) != 0)
+            chatInputOpen = false;
+        return chatInputOpen;
+    }
+
     bool ReadPlayerName(Multiplayer_Client_ClientPlayer_o* player, char* output, size_t capacity)
     {
         if (!output || capacity == 0)
@@ -1253,7 +1269,8 @@ void __stdcall hkPlayerMovement_Update(PlayerMovement_o* __this, MethodInfo* met
     // Current PlayerMovement layout: x 0x6C, y 0x70, jumpLeft 0x68,
     // maxJumpCount 0xD4. The old handler wrote fields removed by this build.
     static bool vWasDown = false;
-    const bool vDown = IsGameFocused() && (GetAsyncKeyState('V') & 0x8000) != 0;
+    const bool chatInputOpen = PollChatInputState();
+    const bool vDown = IsGameFocused() && !chatInputOpen && (GetAsyncKeyState('V') & 0x8000) != 0;
     if (__this && vDown && !vWasDown)
     {
         using tChangeNoClip = void(__fastcall*)(PlayerMovement_o*, MethodInfo*);
