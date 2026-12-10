@@ -1391,6 +1391,7 @@ void Menu(bool renderMenu)
                     ImGui::SliderFloat("Anim speed", &Config::Values::menu_anim_speed, 1.f, 12.f, "%.1fx");
                 ToggleSwitch("Startup screen", &Config::startup_screen, "Show HP's Menu splash on launch.");
                 ToggleSwitch("Startup sound", &Config::startup_sound, "Play synthesized chime on startup.");
+                ToggleSwitch("Check for updates", &Config::auto_update, "Check GitHub Releases at startup and stage a newer DLL.");
                 if (ImGui::Button("Replay Startup Screen", ImVec2(-1.f, 28.f)))
                     Startup::Trigger();
             });

@@ -196,6 +196,7 @@
     <ClCompile Include="src\minimap.cpp" />
     <ClCompile Include="src\toasts.cpp" />
     <ClCompile Include="src\startup.cpp" />
+    <ClCompile Include="src\updater.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ext\imgui\imconfig.h" />
@@ -227,6 +228,7 @@
     <ClInclude Include="hdr\minimap.h" />
     <ClInclude Include="hdr\toasts.h" />
     <ClInclude Include="hdr\startup.h" />
+    <ClInclude Include="hdr\updater.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\.gitignore" />

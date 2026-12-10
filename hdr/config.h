@@ -58,6 +58,7 @@ namespace Config
     inline bool menu_animations = true;
     inline bool startup_screen = true;
     inline bool startup_sound = true;
+    inline bool auto_update = true;
     inline bool toasts_enabled = true;
     inline bool toast_sound = true;
     inline bool toast_player_events = true;
@@ -79,7 +80,7 @@ namespace Config
         &armor_piercing, &explosive_melees, &explosive_bullets, &hitmarkers, &hitmarker_sound, &dictatorship, &wallhackz, &low_graphics, &fullbright,
         &semi_auto, &extra_rainbow_ui, &performance_overlay, &net_overlay, &compact_clickgui, &minimap, &player_esp, &casting_mode, &auto_respawn, &cat_mode, &cat_auto_play, &mace_mode,
         &triggerbot, &no_spread, &no_weapon_bob, &fast_bullets, &damage_boost, &multi_bullet,
-        &esp_tracers, &offscreen_arrows, &custom_crosshair, &show_fov_circle, &toast_sound, &name_changer, &anti_vote_kick, &admin_alerts, &banana_mode
+        &esp_tracers, &offscreen_arrows, &custom_crosshair, &show_fov_circle, &toast_sound, &name_changer, &anti_vote_kick, &admin_alerts, &banana_mode, &auto_update
     }; // PLEASE NEVER LISTEN TO VANY AGAIN (more emphasis on this btw)
 
     namespace Values

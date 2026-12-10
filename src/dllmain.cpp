@@ -14,6 +14,7 @@
 #include "../hdr/hax.h"
 #include "../hdr/config.h"
 #include "../hdr/globals.h"
+#include "../hdr/updater.h"
 
 void HackThread(LPVOID hModule)
 {
@@ -49,6 +50,7 @@ void HackThread(LPVOID hModule)
 
     printf("[+] Kiero hooks created successfully!\n");
     InitHooks();
+    Updater::Start(static_cast<HMODULE>(hModule));
     printf("[+] Cheat hooks created successfully!\n");
 
     FreeConsole();
