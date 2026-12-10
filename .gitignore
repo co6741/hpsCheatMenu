@@ -1,0 +1,24 @@
+# Visual Studio / MSBuild output
+.vs/
+**/build/intermediates/
+**/build/*.dll
+**/build/*.exe
+**/build/*.lib
+**/build/*.exp
+**/build/*.pdb
+**/build/*.iobj
+**/build/*.ipdb
+
+# Local diagnostics and generated logs
+*.log
+crash_reports/
+
+# Game/runtime files
+GameAssembly.dll
+UnityPlayer.dll
+Banana Shooter.exe
+*.dmp
+imgui.ini
+
+# User-specific Visual Studio settings
+*.vcxproj.user

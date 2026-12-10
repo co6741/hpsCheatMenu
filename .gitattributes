@@ -1,0 +1,13 @@
+# GitHub Linguist language classification
+*.cpp linguist-language=C++
+*.h linguist-language=C++
+*.c linguist-language=C
+*.ixx linguist-language=C++
+
+# Do not let generated/local artifacts affect repository statistics
+*.log linguist-generated=true
+*.dmp linguist-generated=true
+*.bak linguist-generated=true
+build/ linguist-generated=true
+**/build/ linguist-generated=true
+ext/kiero/minhook/ linguist-vendored=true
