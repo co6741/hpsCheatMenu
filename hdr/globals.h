@@ -73,6 +73,7 @@ namespace Globals
         inline std::atomic_bool requestUnload{ false };
         inline std::atomic_bool presentActive{ false };
         inline HWND window = NULL;
+        inline std::atomic_bool menuOpen{ false };
         inline WNDPROC oWndProc;
         inline ID3D11Device* pDevice = NULL;
         inline ID3D11DeviceContext* pContext = NULL;

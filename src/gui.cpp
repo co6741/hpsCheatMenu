@@ -456,6 +456,7 @@ LRESULT __stdcall WndProc(const HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         if (GetForegroundWindow() == hWnd && static_cast<int>(wParam) == Config::menu_key)
         {
             render = !render;
+            Globals::Gui::menuOpen.store(render, std::memory_order_release);
             return true;
         }
         if (GetForegroundWindow() == hWnd && static_cast<int>(wParam) == Config::panic_key)

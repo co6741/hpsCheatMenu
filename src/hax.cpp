@@ -248,6 +248,38 @@ namespace
         return g_stringNew ? g_stringNew(value ? value : "") : nullptr;
     }
 
+    void SyncSwearList(Chat_o* chat)
+    {
+        static System_Collections_Generic_List_string__o* cachedList = nullptr;
+        static int32_t cachedSize = 0;
+
+        __try
+        {
+            auto* list = chat ? chat->fields.swear : nullptr;
+            if (!list)
+                return;
+
+            if (Config::swear_bypass)
+            {
+                if (cachedList != list)
+                {
+                    cachedList = list;
+                    cachedSize = list->fields._size;
+                }
+                list->fields._size = 0;
+            }
+            else if (cachedList == list)
+            {
+                list->fields._size = cachedSize;
+                cachedList = nullptr;
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            cachedList = nullptr;
+        }
+    }
+
     const MethodInfo* g_getGameObject{};
     const MethodInfo* g_getComponentsInChildren{};
     const MethodInfo* g_getMaterial{};
@@ -821,6 +853,13 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method)
         return;
     }
 
+    if (Globals::Gui::menuOpen.load(std::memory_order_acquire))
+    {
+        if (oFirearms_Update)
+            oFirearms_Update(__this, method);
+        return;
+    }
+
     PollFireModeSwitch();
 
     // Current Firearms offsets from the supplied IL2CPP dump.
@@ -1108,6 +1147,8 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method)
 
 System_String_o* __stdcall hkSwearCheck(Chat_o* __this, System_String_o* str, MethodInfo* method)
 {
+    SyncSwearList(__this);
+
     if (IsFilterDisableCommand(str))
     {
         // Unity may call the filter more than once while opening/submitting
@@ -1265,6 +1306,13 @@ void __stdcall hkPlayerMovement_Update(PlayerMovement_o* __this, MethodInfo* met
 {
     if (!__this)
         return;
+
+    if (Globals::Gui::menuOpen.load(std::memory_order_acquire))
+    {
+        if (oPlayerMovement_Update)
+            oPlayerMovement_Update(__this, method);
+        return;
+    }
 
     // Current PlayerMovement layout: x 0x6C, y 0x70, jumpLeft 0x68,
     // maxJumpCount 0xD4. The old handler wrote fields removed by this build.
