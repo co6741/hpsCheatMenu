@@ -716,7 +716,6 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     Minimap::RenderESP();
     DrawHudOverlays();
     DrawCastingOverlay();
-    DrawEasterEggOverlay();
     Startup::Render();
     Toasts::Render();
     ImGui::PopFont();
