@@ -13,7 +13,7 @@ This directory contains the recoverable C++ source for the supplied native x64 D
 
 ## What was recovered
 
-The `BSInternal` tree is the matching C++ project found in the workspace, including:
+The `hp'sInternal` tree is the matching C++ project found in the workspace, including:
 
 - menu/UI implementation in `src/gui.cpp`
 - hooks and module logic in `src/hax.cpp`

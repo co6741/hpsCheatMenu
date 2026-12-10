@@ -29,6 +29,7 @@ namespace
         FastBullets,
         DamageBoost,
         MultiBullet,
+        SwearBypass,
         Count
     };
 
@@ -1595,6 +1596,24 @@ MH_STATUS InitHooks()
     Globals::Hax::oSetAntiAliasing = (void(__fastcall*)(int32_t, MethodInfo*))(Globals::Hax::gameAssembly + Offsets::QualitySettings::SetAntiAliasing);
 
     MH_STATUS status = MH_OK;
+
+    // Chat swear filtering is optional at runtime.  If the current game build
+    // does not expose the expected method, disable only this module and keep
+    // the rest of the menu alive.
+    status = MH_CreateHook(
+        reinterpret_cast<LPVOID>(Globals::Hax::gameAssembly + Offsets::Chat::SwearCheck),
+        reinterpret_cast<LPVOID>(&hkSwearCheck),
+        reinterpret_cast<LPVOID*>(&oSwearCheck));
+    if (status == MH_OK)
+    {
+        status = MH_EnableHook(reinterpret_cast<LPVOID>(Globals::Hax::gameAssembly + Offsets::Chat::SwearCheck));
+        if (status != MH_OK)
+            DisableModule(Config::swear_bypass, ModuleId::SwearBypass, "Swear Bypass", "SS", "hook enable failed");
+    }
+    else
+    {
+        DisableModule(Config::swear_bypass, ModuleId::SwearBypass, "Swear Bypass", "SS", "hook unavailable");
+    }
 
     // Do not install the legacy gameplay hooks here.  These offsets were recovered
     // from an older GameAssembly build and are not valid for the current game.  The

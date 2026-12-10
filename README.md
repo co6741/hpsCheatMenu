@@ -41,5 +41,5 @@ namespace Config
 ## Compiling
 Honestly if you don't know how to compile a C++ project, then maybe you shouldn't be here.
 
-Open `BSInternal.sln` in Visual Studio and build the `Release | x64`
+Open `hp'sInternal.sln` in Visual Studio and build the `Release | x64`
 configuration. The DLL is emitted under `build/` and is ignored by Git.
