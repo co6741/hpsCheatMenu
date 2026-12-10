@@ -1,5 +1,6 @@
 # Visual Studio / MSBuild output
 .vs/
+.git-sha1-backup/
 **/build/intermediates/
 **/build/*.dll
 **/build/*.exe
