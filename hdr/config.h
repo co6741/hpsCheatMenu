@@ -63,6 +63,7 @@ namespace Config
     inline bool toast_network_events = true;
     inline bool anti_vote_kick = false;
     inline int anti_vote_kick_action = 0; // 0 = leave server, 1 = close game
+    inline bool admin_alerts = false; // Warn when a likely admin/moderator joins.
     inline bool name_changer = false;
     inline char custom_name[64]{};
     inline int toast_position = 0; // 0 = Top-Right, 1 = Bottom-Right
@@ -77,7 +78,7 @@ namespace Config
         &armor_piercing, &explosive_melees, &explosive_bullets, &hitmarkers, &hitmarker_sound, &dictatorship, &wallhackz, &low_graphics, &fullbright,
         &semi_auto, &extra_rainbow_ui, &performance_overlay, &net_overlay, &compact_clickgui, &minimap, &player_esp, &casting_mode, &auto_respawn, &cat_mode, &cat_auto_play, &mace_mode,
         &triggerbot, &no_spread, &no_weapon_bob, &fast_bullets, &damage_boost, &multi_bullet,
-        &esp_tracers, &offscreen_arrows, &custom_crosshair, &show_fov_circle, &toast_sound, &name_changer, &anti_vote_kick
+        &esp_tracers, &offscreen_arrows, &custom_crosshair, &show_fov_circle, &toast_sound, &name_changer, &anti_vote_kick, &admin_alerts
     }; // PLEASE NEVER LISTEN TO VANY AGAIN (more emphasis on this btw)
 
     namespace Values

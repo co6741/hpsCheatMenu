@@ -1,0 +1,14 @@
+name = "hps-menu-presence"
+main = "src/index.js"
+compatibility_date = "2026-12-10"
+
+[[durable_objects.bindings]]
+name = "PRESENCE_ROOM"
+class_name = "PresenceRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PresenceRoom"]
+
+[vars]
+# Set PRESENCE_TOKEN as a secret with: wrangler secret put PRESENCE_TOKEN

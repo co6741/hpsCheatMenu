@@ -1338,6 +1338,7 @@ void Menu(bool renderMenu)
                     const char* actions[] = { "Leave server", "Close game" };
                     ImGui::Combo("Anti-VK action", &Config::anti_vote_kick_action, actions, IM_ARRAYSIZE(actions));
                 }
+                ToggleSwitch("Admin watch", &Config::admin_alerts, "Warn when a new player name looks like staff; this is only a heuristic.");
             });
             ImGui::Columns(1);
         }

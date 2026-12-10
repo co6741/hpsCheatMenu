@@ -4,6 +4,7 @@
 #include <windef.h>
 #include <cmath>
 #include <cwctype>
+#include <cctype>
 #include <atomic>
 #include <mmsystem.h>
 #include "../hdr/offsets.h"
@@ -98,6 +99,25 @@ namespace
                 3.0f);
         }
         return true;
+    }
+
+    bool LooksLikeAdminName(const char* name)
+    {
+        if (!name || !name[0])
+            return false;
+
+        char lowered[64]{};
+        std::snprintf(lowered, sizeof(lowered), "%s", name);
+        for (char* cursor = lowered; *cursor; ++cursor)
+            *cursor = static_cast<char>(std::tolower(static_cast<unsigned char>(*cursor)));
+
+        return std::strstr(lowered, "admin") != nullptr ||
+            std::strstr(lowered, "moderator") != nullptr ||
+            std::strstr(lowered, "developer") != nullptr ||
+            std::strstr(lowered, "dev_") != nullptr ||
+            std::strstr(lowered, "_dev") != nullptr ||
+            std::strcmp(lowered, "mod") == 0 ||
+            std::strcmp(lowered, "owner") == 0;
     }
 
     void PlayHitmarkerSound()
@@ -1481,6 +1501,15 @@ void __stdcall hkClientPlayer_Update(Multiplayer_Client_ClientPlayer_o* __this, 
         char msg[160]{};
         std::snprintf(msg, sizeof(msg), "%s joined (ID %u)", snapshot.name, static_cast<unsigned>(snapshot.id));
         Toasts::Push(Toasts::Type::Success, "Player Joined", msg);
+    }
+
+    if (isNewPlayer && !snapshot.isLocal && Config::admin_alerts &&
+        LooksLikeAdminName(snapshot.name))
+    {
+        char msg[160]{};
+        std::snprintf(msg, sizeof(msg), "%s (ID %u) may be staff",
+            snapshot.name, static_cast<unsigned>(snapshot.id));
+        Toasts::Push(Toasts::Type::Warning, "Admin Watch", msg, 5.0f);
     }
 }
 
