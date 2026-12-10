@@ -1,0 +1,4 @@
+#include <windows.h>
+
+#define IDR_STARTUP_IMAGE 117
+IDR_STARTUP_IMAGE RCDATA "assets\\B-2_Med_015.jpg"

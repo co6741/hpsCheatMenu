@@ -239,6 +239,7 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="ext\kiero\minhook\dll_resources\MinHook.rc" />
+    <ResourceCompile Include="startup.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
