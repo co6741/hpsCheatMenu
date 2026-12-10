@@ -776,6 +776,47 @@ namespace
         }
         return false;
     }
+
+    bool SetTransformPositionSafe(UnityEngine_Transform_o* transform, const MethodInfo* setter,
+        float x, float y, float z)
+    {
+        if (!transform || !setter || !g_runtimeInvoke)
+            return false;
+
+        __try
+        {
+            UnityEngine_Vector3_o position{};
+            position.fields.x = x;
+            position.fields.y = y;
+            position.fields.z = z;
+            void* args[] = { &position };
+            Il2CppException* exception = nullptr;
+            g_runtimeInvoke(setter, transform, args, &exception);
+            return exception == nullptr;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+
+    UnityEngine_Camera_o* GetMainCameraSafe(const MethodInfo* getter)
+    {
+        if (!getter || !g_runtimeInvoke)
+            return nullptr;
+
+        __try
+        {
+            Il2CppException* exception = nullptr;
+            auto* camera = reinterpret_cast<UnityEngine_Camera_o*>(
+                g_runtimeInvoke(getter, nullptr, nullptr, &exception));
+            return exception ? nullptr : camera;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return nullptr;
+        }
+    }
 }
 
 void ShutdownCatChatWorker()
@@ -837,11 +878,16 @@ void ApplyCastingCamera()
     if (!InitRainbowInterop() || !Globals::Hax::oTransform || !g_methodFromName || !g_runtimeInvoke)
         return;
 
+    // Camera.main can change when the player respawns or the scene switches.
+    // Reacquire it while casting instead of holding a stale Unity object.
     auto* camera = Globals::Hax::camera;
-    if (!camera && g_getMainCamera)
+    if (g_getMainCamera)
     {
-        camera = reinterpret_cast<UnityEngine_Camera_o*>(g_runtimeInvoke(g_getMainCamera, nullptr, nullptr, nullptr));
-        Globals::Hax::camera = camera;
+        if (auto* mainCamera = GetMainCameraSafe(g_getMainCamera))
+        {
+            camera = mainCamera;
+            Globals::Hax::camera = mainCamera;
+        }
     }
     auto* cameraTransform = camera
         ? reinterpret_cast<UnityEngine_Transform_o*>(Globals::Hax::oTransform(camera))
@@ -853,12 +899,11 @@ void ApplyCastingCamera()
     if (!setPosition)
         return;
 
-    UnityEngine_Vector3_o position{};
-    position.fields.x = target.position.x;
-    position.fields.y = target.position.y + 1.8f;
-    position.fields.z = target.position.z - 3.0f;
-    void* args[] = { &position };
-    g_runtimeInvoke(setPosition, cameraTransform, args, nullptr);
+    SetTransformPositionSafe(
+        cameraTransform, setPosition,
+        target.position.x,
+        target.position.y + 1.8f,
+        target.position.z - 3.0f);
 }
 
 void __stdcall hkReload(Firearms_o* __this, float time, int32_t spinAmount, MethodInfo* method)
