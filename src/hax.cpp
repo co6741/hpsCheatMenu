@@ -34,7 +34,7 @@ namespace
     };
 
     std::atomic_uint32_t gModuleFailureMask{ 0 };
-    std::atomic_bool g_fdCommandConsumed{ false };
+    std::atomic<ULONGLONG> g_fdLastToggleMs{ 0 };
 
     void DisableModule(bool& enabled, ModuleId id, const char* name, const char* tag, const char* reason)
     {
@@ -69,6 +69,26 @@ namespace
         const auto* chars = &value->fields._firstChar;
         return chars[0] == L'/' && (chars[1] == L'f' || chars[1] == L'F') &&
             (chars[2] == L'd' || chars[2] == L'D');
+    }
+
+    bool ToggleFilterDisableCommand(System_String_o* value)
+    {
+        if (!IsFilterDisableCommand(value))
+            return false;
+
+        const ULONGLONG now = GetTickCount64();
+        const ULONGLONG previous = g_fdLastToggleMs.load(std::memory_order_acquire);
+        if (previous == 0 || now - previous > 500)
+        {
+            g_fdLastToggleMs.store(now, std::memory_order_release);
+            Config::swear_bypass = !Config::swear_bypass;
+            Toasts::Push(
+                Config::swear_bypass ? Toasts::Type::Success : Toasts::Type::Info,
+                "Swear Bypass [SS]",
+                Config::swear_bypass ? "Enabled via /fd" : "Disabled via /fd",
+                3.0f);
+        }
+        return true;
     }
 
     void PlayHitmarkerSound()
@@ -1308,36 +1328,30 @@ System_String_o* __stdcall hkSwearCheck(Chat_o* __this, System_String_o* str, Me
 {
     SyncSwearList(__this);
 
-    if (IsFilterDisableCommand(str))
+    if (ToggleFilterDisableCommand(str))
     {
-        // Unity may call the filter more than once while opening/submitting
-        // the chat field. Consume one command instance only once so the same
-        // text cannot flip the setting repeatedly.
-        if (!g_fdCommandConsumed.exchange(true, std::memory_order_acq_rel))
-        {
-            Config::swear_bypass = !Config::swear_bypass;
-            Toasts::Push(
-                Config::swear_bypass ? Toasts::Type::Success : Toasts::Type::Info,
-                "Swear Bypass [SS]",
-                Config::swear_bypass ? "Enabled via /fd" : "Disabled via /fd",
-                3.0f);
-        }
-
         // Consume the local command so /fd is not sent to the server or shown
         // in chat. If allocation is unavailable, preserve the original string
         // rather than risking a null managed-string dereference.
         if (auto* empty = NewManagedString(""))
             return empty;
     }
-    else
-    {
-        g_fdCommandConsumed.store(false, std::memory_order_release);
-    }
-
     if (Config::swear_bypass)
         return str;
 
     return oSwearCheck(__this, str, method);
+}
+
+void __stdcall hkAddChat(Chat_o* __this, System_String_o* content, uint64_t steamId,
+    uint16_t fromClient, const MethodInfo* method)
+{
+    // Some builds submit directly through AddChat without calling the
+    // string-returning filter. Consume /fd here as a fallback.
+    if (ToggleFilterDisableCommand(content))
+        return;
+
+    if (Globals::Hax::oAddChat)
+        Globals::Hax::oAddChat(__this, content, steamId, fromClient, method);
 }
 
 void __stdcall hkBullet_Initialization(Bullet_o* __this, UnityEngine_Vector3_o dir, float bulletSpeed, int32_t damage, UnityEngine_LayerMask_o layerMask, bool local, bool useGravity, bool enableSmokeTrail, MethodInfo* method)
@@ -1941,6 +1955,25 @@ MH_STATUS InitHooks()
     else
     {
         DisableModule(Config::swear_bypass, ModuleId::SwearBypass, "Swear Bypass", "SS", "hook unavailable");
+    }
+
+    // AddChat is a fallback command boundary for builds where the text path
+    // does not call SwearCheck before submitting the message. Keep this hook
+    // optional so a changed chat signature cannot prevent other modules from
+    // loading.
+    status = MH_CreateHook(
+        reinterpret_cast<LPVOID>(Globals::Hax::gameAssembly + Offsets::Chat::AddChat),
+        reinterpret_cast<LPVOID>(&hkAddChat),
+        reinterpret_cast<LPVOID*>(&Globals::Hax::oAddChat));
+    if (status == MH_OK)
+    {
+        status = MH_EnableHook(reinterpret_cast<LPVOID>(Globals::Hax::gameAssembly + Offsets::Chat::AddChat));
+        if (status != MH_OK)
+            Globals::Hax::oAddChat = nullptr;
+    }
+    else
+    {
+        Globals::Hax::oAddChat = nullptr;
     }
 
     // Do not install the legacy gameplay hooks here.  These offsets were recovered

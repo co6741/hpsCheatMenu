@@ -31,6 +31,9 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method);
 inline System_String_o* (__fastcall* oSwearCheck)(Chat_o*, System_String_o*, MethodInfo*);
 System_String_o* __stdcall hkSwearCheck(Chat_o* __this, System_String_o* str, MethodInfo* method);
 
+void __stdcall hkAddChat(Chat_o* __this, System_String_o* content, uint64_t steamId,
+    uint16_t fromClient, const MethodInfo* method);
+
 inline void(__fastcall* oBullet_Initialization)(Bullet_o*, UnityEngine_Vector3_o, float, int32_t, UnityEngine_LayerMask_o, bool, bool, bool, MethodInfo*);
 void __stdcall hkBullet_Initialization(Bullet_o* __this, UnityEngine_Vector3_o dir, float bulletSpeed, int32_t damage, UnityEngine_LayerMask_o layerMask, bool local, bool useGravity, bool enableSmokeTrail, MethodInfo* method);
 
