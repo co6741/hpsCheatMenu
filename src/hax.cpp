@@ -60,6 +60,16 @@ namespace
         return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
     }
 
+    bool IsFilterDisableCommand(System_String_o* value)
+    {
+        if (!value || value->fields._stringLength != 3)
+            return false;
+
+        const auto* chars = &value->fields._firstChar;
+        return chars[0] == L'/' && (chars[1] == L'f' || chars[1] == L'F') &&
+            (chars[2] == L'd' || chars[2] == L'D');
+    }
+
     void PlayHitmarkerSound()
     {
         const char* path = Config::hitmarker_sound_path;
@@ -183,6 +193,17 @@ namespace
     using il2cpp_string_new_t = System_String_o* (*)(const char*);
     il2cpp_string_new_t g_stringNew{};
     Il2CppClass* g_chatClass{};
+
+    System_String_o* NewManagedString(const char* value)
+    {
+        if (!g_stringNew)
+        {
+            HMODULE gameAssembly = GetModuleHandleA("GameAssembly.dll");
+            if (gameAssembly)
+                g_stringNew = reinterpret_cast<il2cpp_string_new_t>(GetProcAddress(gameAssembly, "il2cpp_string_new"));
+        }
+        return g_stringNew ? g_stringNew(value ? value : "") : nullptr;
+    }
 
     const MethodInfo* g_getGameObject{};
     const MethodInfo* g_getComponentsInChildren{};
@@ -1045,9 +1066,24 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method)
 
 System_String_o* __stdcall hkSwearCheck(Chat_o* __this, System_String_o* str, MethodInfo* method)
 {
+    if (IsFilterDisableCommand(str))
+    {
+        Config::swear_bypass = !Config::swear_bypass;
+        Toasts::Push(
+            Config::swear_bypass ? Toasts::Type::Success : Toasts::Type::Info,
+            "Swear Bypass [SS]",
+            Config::swear_bypass ? "Enabled via /fd" : "Disabled via /fd",
+            3.0f);
+
+        // Consume the local command so /fd is not sent to the server or shown
+        // in chat. If allocation is unavailable, preserve the original string
+        // rather than risking a null managed-string dereference.
+        if (auto* empty = NewManagedString(""))
+            return empty;
+    }
+
     if (Config::swear_bypass)
         return str;
-
 
     return oSwearCheck(__this, str, method);
 }
