@@ -1349,6 +1349,38 @@ void __stdcall hkPlayerMovement_Update(PlayerMovement_o* __this, MethodInfo* met
     if (oPlayerMovement_Update)
         oPlayerMovement_Update(__this, method);
 
+    // PlayerMovement's current generated layout exposes the speed fields
+    // directly. Apply the configured speed after the game's own update so it
+    // cannot be immediately overwritten by normal movement logic.
+    static PlayerMovement_o* speedPlayer = nullptr;
+    static float originalMoveSpeed = 0.f;
+    static float originalMaxSpeed = 0.f;
+    static float originalMaxAirSpeed = 0.f;
+    if (speedPlayer != __this)
+    {
+        speedPlayer = __this;
+        originalMoveSpeed = __this->fields.moveSpeed;
+        originalMaxSpeed = __this->fields.maxSpeed;
+        originalMaxAirSpeed = __this->fields.maxAirSpeed;
+    }
+
+    if (Config::super_speed)
+    {
+        const float configuredSpeed = Config::Values::movespeed;
+        if (std::isfinite(configuredSpeed) && configuredSpeed > 0.f && configuredSpeed <= 10000.f)
+        {
+            __this->fields.moveSpeed = configuredSpeed;
+            __this->fields.maxSpeed = (std::max)(originalMaxSpeed, configuredSpeed);
+            __this->fields.maxAirSpeed = (std::max)(originalMaxAirSpeed, configuredSpeed);
+        }
+    }
+    else
+    {
+        __this->fields.moveSpeed = originalMoveSpeed;
+        __this->fields.maxSpeed = originalMaxSpeed;
+        __this->fields.maxAirSpeed = originalMaxAirSpeed;
+    }
+
     if (Config::frog_mode)
     {
         *reinterpret_cast<int32_t*>(bytes + 0xD4) = 99;

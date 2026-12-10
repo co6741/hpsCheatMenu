@@ -777,7 +777,7 @@ void Menu(bool renderMenu)
             if (ImGui::IsItemEdited()) ApplyFireRatePreset(Config::fire_rate_preset);
             if (Config::fast_firerate)
                 ImGui::SliderFloat("Fire rate", &Config::Values::firerate, 1.f, 100.f);
-            ToggleSwitch("Quick reload", &Config::instant_reload);
+            ToggleSwitch("No reload", &Config::instant_reload);
             ToggleSwitch("Semi-auto", &Config::semi_auto);
             ToggleSwitch("No recoil", &Config::disable_recoil);
             ToggleSwitch("No spread", &Config::no_spread);
@@ -1034,7 +1034,7 @@ void Menu(bool renderMenu)
                 item("Auto shoot", &Config::auto_shoot);
                 item("Triggerbot", &Config::triggerbot);
                 item("Fast firerate", &Config::fast_firerate);
-                item("Quick reload", &Config::instant_reload);
+                item("No reload", &Config::instant_reload);
                 item("Semi-auto", &Config::semi_auto);
                 item("No recoil", &Config::disable_recoil);
                 item("No spread", &Config::no_spread);
@@ -1102,7 +1102,7 @@ void Menu(bool renderMenu)
 
             ImGui::NextColumn();
             SectionCard("CombatWeapons", "Weapon Modifiers", 335.f, [] {
-                ToggleSwitch("Quick reload", &Config::instant_reload, "Reduces reload time.");
+            ToggleSwitch("No reload", &Config::instant_reload, "Makes reloads effectively instant.");
                 ToggleSwitch("No recoil", &Config::disable_recoil, "Reduces weapon recoil.");
                 if (Config::disable_recoil)
                     ImGui::SliderFloat("Recoil scale", &Config::Values::recoil_scale, 0.f, 1.f, "%.2f");
