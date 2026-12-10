@@ -3,6 +3,7 @@
 #include <mutex>
 #include <windef.h>
 #include <cmath>
+#include <cwctype>
 #include <atomic>
 #include <mmsystem.h>
 #include "../hdr/offsets.h"
@@ -63,12 +64,20 @@ namespace
 
     bool IsFilterDisableCommand(System_String_o* value)
     {
-        if (!value || value->fields._stringLength != 3)
+        if (!value || value->fields._stringLength < 3)
             return false;
 
         const auto* chars = &value->fields._firstChar;
-        return chars[0] == L'/' && (chars[1] == L'f' || chars[1] == L'F') &&
-            (chars[2] == L'd' || chars[2] == L'D');
+        int32_t begin = 0;
+        int32_t end = value->fields._stringLength;
+        while (begin < end && iswspace(chars[begin]))
+            ++begin;
+        while (end > begin && iswspace(chars[end - 1]))
+            --end;
+
+        return end - begin == 3 && chars[begin] == L'/' &&
+            (chars[begin + 1] == L'f' || chars[begin + 1] == L'F') &&
+            (chars[begin + 2] == L'd' || chars[begin + 2] == L'D');
     }
 
     bool ToggleFilterDisableCommand(System_String_o* value)
