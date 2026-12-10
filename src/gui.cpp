@@ -585,6 +585,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     }
 
     PollNetworkAndPlayers();
+    PollFireModeSwitchFromInput();
 
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();

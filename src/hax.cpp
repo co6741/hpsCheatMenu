@@ -763,6 +763,11 @@ void ShutdownCatChatWorker()
     ShutdownCatChatWorkerImpl();
 }
 
+void PollFireModeSwitchFromInput()
+{
+    PollFireModeSwitch();
+}
+
 void __stdcall hkReload(Firearms_o* __this, float time, int32_t spinAmount, MethodInfo* method)
 {
 #ifdef DEBUG
