@@ -605,7 +605,7 @@ static void PollEasterEggs()
 {
     static constexpr int kKonami[] = {
         VK_UP, VK_UP, VK_DOWN, VK_DOWN, VK_LEFT,
-        VK_RIGHT, VK_LEFT, VK_RIGHT, 'B', 'A'
+        VK_RIGHT, VK_LEFT, VK_RIGHT
     };
     static size_t progress = 0;
     static ULONGLONG lastInputMs = 0;
@@ -617,8 +617,8 @@ static void PollEasterEggs()
         gBananaEasterEggUntil = gBananaEasterEgg ? now + 8000 : 0;
         Toasts::Push(
             gBananaEasterEgg ? Toasts::Type::Success : Toasts::Type::Info,
-            "Banana Easter Egg",
-            gBananaEasterEgg ? "Banana mode enabled" : "Banana mode disabled",
+            "???",
+            gBananaEasterEgg ? "the banana knows." : "the banana sleeps.",
             2.5f);
     }
 
@@ -642,7 +642,7 @@ static void PollEasterEggs()
             gBananaEasterEgg = true;
             gBananaEasterEggUntil = now + 10000;
             Config::extra_rainbow_ui = true;
-            Toasts::Push(Toasts::Type::Success, "Banana Easter Egg", "Konami code accepted", 4.0f);
+            Toasts::Push(Toasts::Type::Success, "BANANA PROTOCOL", "Arrow sequence accepted.", 4.0f);
         }
         break;
     }
