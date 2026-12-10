@@ -598,6 +598,76 @@ static void DrawCastingOverlay()
     ImGui::End();
 }
 
+static bool gBananaEasterEgg = false;
+static ULONGLONG gBananaEasterEggUntil = 0;
+
+static void PollEasterEggs()
+{
+    static constexpr int kKonami[] = {
+        VK_UP, VK_UP, VK_DOWN, VK_DOWN, VK_LEFT,
+        VK_RIGHT, VK_LEFT, VK_RIGHT, 'B', 'A'
+    };
+    static size_t progress = 0;
+    static ULONGLONG lastInputMs = 0;
+
+    const ULONGLONG now = GetTickCount64();
+    if (GetAsyncKeyState(VK_F8) & 1)
+    {
+        gBananaEasterEgg = !gBananaEasterEgg;
+        gBananaEasterEggUntil = gBananaEasterEgg ? now + 8000 : 0;
+        Toasts::Push(
+            gBananaEasterEgg ? Toasts::Type::Success : Toasts::Type::Info,
+            "Banana Easter Egg",
+            gBananaEasterEgg ? "Banana mode enabled" : "Banana mode disabled",
+            2.5f);
+    }
+
+    if (now - lastInputMs > 2500)
+        progress = 0;
+
+    for (int key : kKonami)
+    {
+        if ((GetAsyncKeyState(key) & 1) == 0)
+            continue;
+
+        lastInputMs = now;
+        if (key == kKonami[progress])
+            ++progress;
+        else
+            progress = key == kKonami[0] ? 1 : 0;
+
+        if (progress == ARRAYSIZE(kKonami))
+        {
+            progress = 0;
+            gBananaEasterEgg = true;
+            gBananaEasterEggUntil = now + 10000;
+            Config::extra_rainbow_ui = true;
+            Toasts::Push(Toasts::Type::Success, "Banana Easter Egg", "Konami code accepted", 4.0f);
+        }
+        break;
+    }
+
+    if (gBananaEasterEgg && gBananaEasterEggUntil != 0 && now >= gBananaEasterEggUntil)
+        gBananaEasterEgg = false;
+}
+
+static void DrawEasterEggOverlay()
+{
+    if (!gBananaEasterEgg)
+        return;
+
+    ImGui::SetNextWindowPos(ImVec2(18.f, 18.f), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.82f);
+    if (ImGui::Begin("BananaEgg##HPs", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs))
+    {
+        ImGui::TextColored(ImVec4(1.f, 0.82f, 0.12f, 1.f), "BANANA MODE");
+        ImGui::TextDisabled("The banana knows.");
+    }
+    ImGui::End();
+}
+
 HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags)
 {
     Globals::Gui::presentActive.store(true, std::memory_order_release);
@@ -628,6 +698,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     PollNetworkAndPlayers();
     PollFireModeSwitchFromInput();
     ApplyCastingCamera();
+    PollEasterEggs();
 
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
@@ -645,6 +716,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     Minimap::RenderESP();
     DrawHudOverlays();
     DrawCastingOverlay();
+    DrawEasterEggOverlay();
     Startup::Render();
     Toasts::Render();
     ImGui::PopFont();
