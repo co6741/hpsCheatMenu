@@ -34,6 +34,7 @@ namespace
     };
 
     std::atomic_uint32_t gModuleFailureMask{ 0 };
+    std::atomic_bool g_fdCommandConsumed{ false };
 
     void DisableModule(bool& enabled, ModuleId id, const char* name, const char* tag, const char* reason)
     {
@@ -106,6 +107,32 @@ namespace
     bool IsGameFocused()
     {
         return Globals::Gui::window && GetForegroundWindow() == Globals::Gui::window;
+    }
+
+    void PollFireModeSwitch()
+    {
+        if (!IsGameFocused() || (GetAsyncKeyState(VK_MBUTTON) & 1) == 0)
+            return;
+
+        // Cycle: normal -> full auto -> semi-auto -> normal. Normalize both
+        // settings so the two mutually exclusive modes cannot be active at
+        // the same time after a menu change.
+        if (!Config::full_auto && !Config::semi_auto)
+        {
+            Config::full_auto = true;
+            Toasts::Push(Toasts::Type::Info, "Fire Mode", "Full auto", 2.0f);
+        }
+        else if (Config::full_auto)
+        {
+            Config::full_auto = false;
+            Config::semi_auto = true;
+            Toasts::Push(Toasts::Type::Info, "Fire Mode", "Semi-auto", 2.0f);
+        }
+        else
+        {
+            Config::semi_auto = false;
+            Toasts::Push(Toasts::Type::Info, "Fire Mode", "Normal", 2.0f);
+        }
     }
 
     bool ReadPlayerName(Multiplayer_Client_ClientPlayer_o* player, char* output, size_t capacity)
@@ -778,6 +805,8 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method)
         return;
     }
 
+    PollFireModeSwitch();
+
     // Current Firearms offsets from the supplied IL2CPP dump.
     constexpr size_t kFireRate = 0x90;
     constexpr size_t kWaitTimeToAttack = 0x54;
@@ -1020,12 +1049,9 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method)
 
     if (Config::no_weapon_bob)
     {
-        putFloat(0x1B4, 0.f);
-        putFloat(0x1A8, 0.f);
-        putFloat(0x1AC, 0.f);
-        putFloat(0x1B0, 0.f);
-        putFloat(0x200, 0.f);
-        putFloat(0x204, 0.f);
+        // The old offsets overlap renderer/state fields in the current build
+        // and can make the held weapon disappear. Leave the state untouched
+        // until the current Firearms layout provides verified bob fields.
     }
 
     if (Config::multi_bullet)
@@ -1068,18 +1094,28 @@ System_String_o* __stdcall hkSwearCheck(Chat_o* __this, System_String_o* str, Me
 {
     if (IsFilterDisableCommand(str))
     {
-        Config::swear_bypass = !Config::swear_bypass;
-        Toasts::Push(
-            Config::swear_bypass ? Toasts::Type::Success : Toasts::Type::Info,
-            "Swear Bypass [SS]",
-            Config::swear_bypass ? "Enabled via /fd" : "Disabled via /fd",
-            3.0f);
+        // Unity may call the filter more than once while opening/submitting
+        // the chat field. Consume one command instance only once so the same
+        // text cannot flip the setting repeatedly.
+        if (!g_fdCommandConsumed.exchange(true, std::memory_order_acq_rel))
+        {
+            Config::swear_bypass = !Config::swear_bypass;
+            Toasts::Push(
+                Config::swear_bypass ? Toasts::Type::Success : Toasts::Type::Info,
+                "Swear Bypass [SS]",
+                Config::swear_bypass ? "Enabled via /fd" : "Disabled via /fd",
+                3.0f);
+        }
 
         // Consume the local command so /fd is not sent to the server or shown
         // in chat. If allocation is unavailable, preserve the original string
         // rather than risking a null managed-string dereference.
         if (auto* empty = NewManagedString(""))
             return empty;
+    }
+    else
+    {
+        g_fdCommandConsumed.store(false, std::memory_order_release);
     }
 
     if (Config::swear_bypass)
