@@ -44,6 +44,8 @@ namespace Config
     inline bool compact_clickgui = false;
     inline bool minimap = true;
     inline bool player_esp = false;
+    inline bool casting_mode = false;
+    inline int casting_target_id = -1;
     inline bool esp_tracers = false;
     inline bool offscreen_arrows = false;
     inline bool custom_crosshair = false;
@@ -73,7 +75,7 @@ namespace Config
         &spam, &full_auto, &auto_shoot, &frog_mode, &no_damage, &aim_assist, &super_speed, &swear_bypass,
         &space_bullets, &fast_firerate, &school_shooter, &disable_recoil, &instant_reload,
         &armor_piercing, &explosive_melees, &explosive_bullets, &hitmarkers, &hitmarker_sound, &dictatorship, &wallhackz, &low_graphics, &fullbright,
-        &semi_auto, &extra_rainbow_ui, &performance_overlay, &net_overlay, &compact_clickgui, &minimap, &player_esp, &auto_respawn, &cat_mode, &cat_auto_play, &mace_mode,
+        &semi_auto, &extra_rainbow_ui, &performance_overlay, &net_overlay, &compact_clickgui, &minimap, &player_esp, &casting_mode, &auto_respawn, &cat_mode, &cat_auto_play, &mace_mode,
         &triggerbot, &no_spread, &no_weapon_bob, &fast_bullets, &damage_boost, &multi_bullet,
         &esp_tracers, &offscreen_arrows, &custom_crosshair, &show_fov_circle, &toast_sound, &name_changer, &anti_vote_kick
     }; // PLEASE NEVER LISTEN TO VANY AGAIN (more emphasis on this btw)

@@ -557,6 +557,47 @@ static void DrawHudOverlays()
     draw->AddText(ImVec2(x0 + 12.f, y0 + 6.f), IM_COL32(242, 245, 255, 245), hudText);
 }
 
+static void DrawCastingOverlay()
+{
+    if (!Config::casting_mode)
+        return;
+
+    std::vector<Globals::PlayerSnapshot> players;
+    {
+        std::lock_guard<std::mutex> lock(Globals::Hax::playerListMutex);
+        for (const auto& snapshot : Globals::Hax::playerSnapshots)
+            if (!snapshot.isLocal && !snapshot.isDead)
+                players.push_back(snapshot);
+    }
+
+    ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, 12.f), ImGuiCond_Always, ImVec2(0.5f, 0.f));
+    ImGui::Begin("Casting##PlayerIds", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
+    ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_CheckMark], "CASTING");
+    ImGui::SameLine();
+    ImGui::TextDisabled("[ / ] switch target");
+    ImGui::Separator();
+    if (players.empty())
+    {
+        ImGui::TextDisabled("No live players");
+    }
+    else
+    {
+        for (const auto& player : players)
+        {
+            const bool active = static_cast<int>(player.id) == Config::casting_target_id;
+            if (active)
+                ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_CheckMark], "[%u] %s",
+                    static_cast<unsigned>(player.id), player.name[0] ? player.name : "Unknown");
+            else
+                ImGui::Text("[%u] %s", static_cast<unsigned>(player.id), player.name[0] ? player.name : "Unknown");
+            ImGui::SameLine();
+        }
+    }
+    ImGui::End();
+}
+
 HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags)
 {
     Globals::Gui::presentActive.store(true, std::memory_order_release);
@@ -586,6 +627,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
 
     PollNetworkAndPlayers();
     PollFireModeSwitchFromInput();
+    ApplyCastingCamera();
 
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
@@ -602,6 +644,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     Minimap::Render();
     Minimap::RenderESP();
     DrawHudOverlays();
+    DrawCastingOverlay();
     Startup::Render();
     Toasts::Render();
     ImGui::PopFont();
@@ -1163,6 +1206,7 @@ void Menu(bool renderMenu)
                 ToggleSwitch("Fullbright", &Config::fullbright, "Brightens the scene.");
                 ToggleSwitch("Low graphics / FPS boost", &Config::low_graphics, "Lowers texture/particle/AA quality.");
                 ToggleSwitch("FOV adjust", &Config::fov_adjust, "Changes camera field of view.");
+                ToggleSwitch("Spectator / Casting", &Config::casting_mode, "Shows player IDs and follows a selected player camera.");
                 if (Config::fov_adjust)
                     ImGui::SliderFloat("FOV", &Config::Values::fov, 60.f, 160.f, "%.0f");
             });

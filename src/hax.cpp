@@ -109,6 +109,26 @@ namespace
         return Globals::Gui::window && GetForegroundWindow() == Globals::Gui::window;
     }
 
+    bool IsKnifeWeapon(Firearms_o* weapon)
+    {
+        if (!weapon)
+            return false;
+
+        __try
+        {
+            const char* className = weapon->klass && weapon->klass->_1.name ? weapon->klass->_1.name : nullptr;
+            if (!className)
+                return false;
+
+            return _stricmp(className, "Knife") == 0 ||
+                std::strstr(className, "Knife") != nullptr;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+
     void PollFireModeSwitch()
     {
         if (!IsGameFocused() || (GetAsyncKeyState(VK_MBUTTON) & 1) == 0)
@@ -768,11 +788,90 @@ void PollFireModeSwitchFromInput()
     PollFireModeSwitch();
 }
 
+void ApplyCastingCamera()
+{
+    if (!Config::casting_mode)
+        return;
+
+    static bool previousNext = false;
+    static bool previousPrevious = false;
+    const bool nextPressed = (GetAsyncKeyState(VK_OEM_6) & 0x8000) != 0;
+    const bool previousPressed = (GetAsyncKeyState(VK_OEM_4) & 0x8000) != 0;
+    const bool nextEdge = nextPressed && !previousNext;
+    const bool previousEdge = previousPressed && !previousPrevious;
+    previousNext = nextPressed;
+    previousPrevious = previousPressed;
+
+    std::vector<Globals::PlayerSnapshot> players;
+    {
+        std::lock_guard<std::mutex> lock(Globals::Hax::playerListMutex);
+        for (const auto& snapshot : Globals::Hax::playerSnapshots)
+            if (!snapshot.isLocal && !snapshot.isDead && snapshot.hasPosition)
+                players.push_back(snapshot);
+    }
+    if (players.empty())
+    {
+        Config::casting_target_id = -1;
+        return;
+    }
+
+    auto selected = std::find_if(players.begin(), players.end(), [](const auto& item) {
+        return static_cast<int>(item.id) == Config::casting_target_id;
+    });
+    int index = selected == players.end() ? 0 : static_cast<int>(selected - players.begin());
+    if (nextEdge)
+        index = (index + 1) % static_cast<int>(players.size());
+    else if (previousEdge)
+        index = (index + static_cast<int>(players.size()) - 1) % static_cast<int>(players.size());
+
+    const auto& target = players[static_cast<size_t>(index)];
+    if (Config::casting_target_id != static_cast<int>(target.id))
+    {
+        Config::casting_target_id = static_cast<int>(target.id);
+        char message[128]{};
+        std::snprintf(message, sizeof(message), "Now spectating ID %u (%s)",
+            static_cast<unsigned>(target.id), target.name[0] ? target.name : "Unknown");
+        Toasts::Push(Toasts::Type::Accent, "Casting Mode", message, 2.0f);
+    }
+
+    if (!InitRainbowInterop() || !Globals::Hax::oTransform || !g_methodFromName || !g_runtimeInvoke)
+        return;
+
+    auto* camera = Globals::Hax::camera;
+    if (!camera && g_getMainCamera)
+    {
+        camera = reinterpret_cast<UnityEngine_Camera_o*>(g_runtimeInvoke(g_getMainCamera, nullptr, nullptr, nullptr));
+        Globals::Hax::camera = camera;
+    }
+    auto* cameraTransform = camera
+        ? reinterpret_cast<UnityEngine_Transform_o*>(Globals::Hax::oTransform(camera))
+        : nullptr;
+    if (!cameraTransform || !cameraTransform->klass)
+        return;
+
+    const MethodInfo* setPosition = g_methodFromName(reinterpret_cast<Il2CppClass*>(cameraTransform->klass), "set_position", 1);
+    if (!setPosition)
+        return;
+
+    UnityEngine_Vector3_o position{};
+    position.fields.x = target.position.x;
+    position.fields.y = target.position.y + 1.8f;
+    position.fields.z = target.position.z - 3.0f;
+    void* args[] = { &position };
+    g_runtimeInvoke(setPosition, cameraTransform, args, nullptr);
+}
+
 void __stdcall hkReload(Firearms_o* __this, float time, int32_t spinAmount, MethodInfo* method)
 {
 #ifdef DEBUG
     printf("[+] Firearms.Reload() called!\n");
 #endif
+
+    // Knife inherits Firearms, but its reload path does not use the firearm
+    // timers below.  Passing it through avoids corrupting knife state with
+    // rifle/pistol-only offsets.
+    if (IsKnifeWeapon(__this))
+        return oReload(__this, time, spinAmount, method);
 
     auto weaponBytes = reinterpret_cast<unsigned char*>(__this);
     auto stat = *reinterpret_cast<unsigned char**>(weaponBytes + 0x18);
@@ -859,6 +958,16 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method)
     }
 
     if (Globals::Gui::menuOpen.load(std::memory_order_acquire))
+    {
+        if (oFirearms_Update)
+            oFirearms_Update(__this, method);
+        return;
+    }
+
+    // Knife derives from Firearms and therefore reaches this shared Update
+    // hook.  Do not apply firearm-only aim, recoil, spread, ammo, or fire-mode
+    // writes to it; the game's own Knife.Update must remain authoritative.
+    if (IsKnifeWeapon(__this))
     {
         if (oFirearms_Update)
             oFirearms_Update(__this, method);

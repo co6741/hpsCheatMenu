@@ -44,6 +44,7 @@ inline void(__fastcall* oPlayerMovement_Update)(PlayerMovement_o*, MethodInfo*);
 void __stdcall hkPlayerMovement_Update(PlayerMovement_o* __this, MethodInfo* method);
 void ShutdownCatChatWorker();
 void PollFireModeSwitchFromInput();
+void ApplyCastingCamera();
 void PollNetworkAndPlayers();
 bool WorldToScreenSafe(const Vector3& world, Vector3& outScreen);
 
