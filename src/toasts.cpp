@@ -29,6 +29,12 @@ namespace
 
     ImVec4 AccentForType(Toasts::Type type, const ImGuiStyle& style)
     {
+        if (Config::banana_mode)
+        {
+            const float hue = fmodf(static_cast<float>(ImGui::GetTime()) * 0.18f, 1.0f);
+            return ImColor::HSV(hue, 0.82f, 1.0f);
+        }
+
         switch (type)
         {
         case Toasts::Type::Success: return ImVec4(0.22f, 0.86f, 0.48f, 1.f);

@@ -1283,19 +1283,36 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method)
     else if (Config::monkey_mode)
         UpdateRainbowGun(__this);
 
-    if (Config::fast_firerate)
+    static ULONGLONG bananaNextRandomize = 0;
+    static float bananaFireRate = 12.f;
+    static float bananaRecoilScale = 0.55f;
+    if (Config::banana_mode)
     {
-        if (!std::isfinite(Config::Values::firerate) || Config::Values::firerate < 1.f || Config::Values::firerate > 100.f)
+        const ULONGLONG now = GetTickCount64();
+        if (now >= bananaNextRandomize)
         {
-            DisableModule(Config::fast_firerate, ModuleId::FastFireRate, "Fast Firerate", "CS", "fire-rate value is invalid");
+            const ULONGLONG seed = now ^ (now << 13) ^ (now >> 7);
+            bananaFireRate = 6.f + static_cast<float>(seed % 1500) * 0.01f;
+            bananaRecoilScale = 0.20f + static_cast<float>((seed >> 8) % 80) * 0.01f;
+            bananaNextRandomize = now + 650;
+        }
+    }
+
+    if (Config::fast_firerate || Config::banana_mode)
+    {
+        const float requestedRate = Config::banana_mode ? bananaFireRate : Config::Values::firerate;
+        if (!std::isfinite(requestedRate) || requestedRate < 1.f || requestedRate > 100.f)
+        {
+            if (Config::fast_firerate)
+                DisableModule(Config::fast_firerate, ModuleId::FastFireRate, "Fast Firerate", "CS", "fire-rate value is invalid");
         }
         else
         {
-        putFloat(kFireRate, Config::Values::firerate);
+        putFloat(kFireRate, requestedRate);
         putFloat(kWaitTimeToAttack, 0.f);
 
         if (stat)
-            *reinterpret_cast<float*>(stat + 0x74) = Config::Values::firerate;
+            *reinterpret_cast<float*>(stat + 0x74) = requestedRate;
         }
     }
 
@@ -1327,9 +1344,9 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method)
         auto* damage = reinterpret_cast<int32_t*>(bytes + 0x15C);
         *damage = static_cast<int32_t>(static_cast<float>(*damage) * Config::Values::damage_mult);
     }
-    if (Config::disable_recoil || isSniper)
+    if (Config::disable_recoil || isSniper || Config::banana_mode)
     {
-        const float s = Config::Values::recoil_scale;
+        const float s = Config::banana_mode ? bananaRecoilScale : Config::Values::recoil_scale;
         putFloat(kRecoilX, -0.1f * s);
         putFloat(kRecoilY, 0.1f * s);
         putFloat(kRecoilZ, 0.05f * s);

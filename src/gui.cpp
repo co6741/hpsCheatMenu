@@ -614,6 +614,7 @@ static void PollEasterEggs()
     if (GetAsyncKeyState(VK_F8) & 1)
     {
         gBananaEasterEgg = !gBananaEasterEgg;
+        Config::banana_mode = gBananaEasterEgg;
         gBananaEasterEggUntil = gBananaEasterEgg ? now + 8000 : 0;
         Toasts::Push(
             gBananaEasterEgg ? Toasts::Type::Success : Toasts::Type::Info,
@@ -640,15 +641,18 @@ static void PollEasterEggs()
         {
             progress = 0;
             gBananaEasterEgg = true;
+            Config::banana_mode = true;
             gBananaEasterEggUntil = now + 10000;
-            Config::extra_rainbow_ui = true;
             Toasts::Push(Toasts::Type::Success, "BANANA PROTOCOL", "Arrow sequence accepted.", 4.0f);
         }
         break;
     }
 
     if (gBananaEasterEgg && gBananaEasterEggUntil != 0 && now >= gBananaEasterEggUntil)
+    {
         gBananaEasterEgg = false;
+        Config::banana_mode = false;
+    }
 }
 
 static void DrawEasterEggOverlay()
@@ -705,7 +709,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     ImGui::NewFrame();
 
     ApplyTheme(ImGui::GetStyle(), Config::theme_index);
-    if (Config::monkey_mode || Config::extra_rainbow_ui)
+    if (Config::monkey_mode || Config::extra_rainbow_ui || Config::banana_mode)
         ApplyRainbowOverride(ImGui::GetStyle());
     if (Config::mace_mode)
         ApplyMacePulse(ImGui::GetStyle());

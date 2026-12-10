@@ -39,6 +39,7 @@ namespace Config
     inline bool show_fps = true;
     inline bool monkey_mode = false;
     inline bool extra_rainbow_ui = false;
+    inline bool banana_mode = false; // Temporary cosmetic/gameplay easter egg state.
     inline bool performance_overlay = false;
     inline bool net_overlay = true;
     inline bool compact_clickgui = false;
@@ -78,7 +79,7 @@ namespace Config
         &armor_piercing, &explosive_melees, &explosive_bullets, &hitmarkers, &hitmarker_sound, &dictatorship, &wallhackz, &low_graphics, &fullbright,
         &semi_auto, &extra_rainbow_ui, &performance_overlay, &net_overlay, &compact_clickgui, &minimap, &player_esp, &casting_mode, &auto_respawn, &cat_mode, &cat_auto_play, &mace_mode,
         &triggerbot, &no_spread, &no_weapon_bob, &fast_bullets, &damage_boost, &multi_bullet,
-        &esp_tracers, &offscreen_arrows, &custom_crosshair, &show_fov_circle, &toast_sound, &name_changer, &anti_vote_kick, &admin_alerts
+        &esp_tracers, &offscreen_arrows, &custom_crosshair, &show_fov_circle, &toast_sound, &name_changer, &anti_vote_kick, &admin_alerts, &banana_mode
     }; // PLEASE NEVER LISTEN TO VANY AGAIN (more emphasis on this btw)
 
     namespace Values
