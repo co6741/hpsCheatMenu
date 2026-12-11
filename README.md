@@ -43,3 +43,8 @@ Honestly if you don't know how to compile a C++ project, then maybe you shouldn'
 
 Open `hp'sInternal.sln` in Visual Studio and build the `Release | x64`
 configuration. The DLL is emitted under `build/` and is ignored by Git.
+
+## GitHub connectivity test
+
+This line verifies that a small documentation update can be committed and
+pushed to the repository without changing the DLL or release assets.
