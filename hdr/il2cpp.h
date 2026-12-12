@@ -1,4 +1,5 @@
 #pragma once
+#include <Windows.h>
 #include <cstdint>
 #include <string>
 #include <iostream>
@@ -1021427,8 +1021428,19 @@ namespace il2cpp {
             return "NULL";
         else
         {
-            auto wstr = std::wstring((wchar_t*)(&str->fields._firstChar));
-            return std::string(wstr.begin(), wstr.end());
+            const int length = str->fields._stringLength;
+            if (length <= 0)
+                return {};
+
+            const auto* chars = reinterpret_cast<const wchar_t*>(&str->fields._firstChar);
+            const int byteCount = WideCharToMultiByte(CP_UTF8, 0, chars, length,
+                nullptr, 0, nullptr, nullptr);
+            if (byteCount <= 0)
+                return {};
+
+            std::string result(static_cast<size_t>(byteCount), '\0');
+            WideCharToMultiByte(CP_UTF8, 0, chars, length, result.data(), byteCount, nullptr, nullptr);
+            return result;
         }
 
     }

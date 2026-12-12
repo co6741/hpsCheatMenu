@@ -18,6 +18,7 @@ namespace Config
     inline bool damage_boost = false; // Multiplies bullet damage [CS]
     inline bool multi_bullet = false; // Fires multiple bullets per shot
     inline bool super_speed = false; // Makes you the Flash
+    inline bool click_tp = false; // Right-click teleport to the aimed surface
     inline bool dictatorship = false; // So you a fan of putin?
     inline bool swear_bypass = false; // Bypasses the cursing check (aka I can freely say niggas in paris)
     inline bool space_bullets = false; // Removes the gravity from all bullets
@@ -79,7 +80,7 @@ namespace Config
         &space_bullets, &fast_firerate, &school_shooter, &disable_recoil, &instant_reload,
         &armor_piercing, &explosive_melees, &explosive_bullets, &hitmarkers, &hitmarker_sound, &dictatorship, &wallhackz, &low_graphics, &fullbright,
         &semi_auto, &extra_rainbow_ui, &performance_overlay, &net_overlay, &compact_clickgui, &minimap, &player_esp, &casting_mode, &auto_respawn, &cat_mode, &cat_auto_play, &mace_mode,
-        &triggerbot, &no_spread, &no_weapon_bob, &fast_bullets, &damage_boost, &multi_bullet,
+        &triggerbot, &no_spread, &no_weapon_bob, &fast_bullets, &damage_boost, &multi_bullet, &click_tp,
         &esp_tracers, &offscreen_arrows, &custom_crosshair, &show_fov_circle, &toast_sound, &name_changer, &anti_vote_kick, &admin_alerts, &banana_mode, &auto_update
     }; // PLEASE NEVER LISTEN TO VANY AGAIN (more emphasis on this btw)
 

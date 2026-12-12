@@ -4,6 +4,6 @@
 
 namespace Updater
 {
-    inline constexpr const char* kCurrentVersion = "v1.6.1";
+    inline constexpr const char* kCurrentVersion = "v1.6.2";
     void Start(HMODULE module);
 }

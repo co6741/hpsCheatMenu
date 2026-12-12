@@ -520,6 +520,63 @@ static void DrawHudOverlays()
         draw->AddLine(ImVec2(center.x + 12.f, center.y + 12.f), ImVec2(center.x + 4.f, center.y + 4.f), color, 2.f);
     }
 
+    if (Config::player_esp || Config::esp_tracers)
+    {
+        std::vector<Globals::PlayerSnapshot> snapshots;
+        {
+            std::lock_guard<std::mutex> lock(Globals::Hax::playerListMutex);
+            snapshots = Globals::Hax::playerSnapshots;
+        }
+
+        const ImU32 boxColor = ImGui::ColorConvertFloat4ToU32(style.Colors[ImGuiCol_CheckMark]);
+        const ImU32 textColor = IM_COL32(245, 248, 255, 240);
+        const ImVec2 screenSize = io.DisplaySize;
+        for (const auto& player : snapshots)
+        {
+            if (player.isLocal || player.isDead || !player.hasPosition)
+                continue;
+
+            Vector3 feet{};
+            Vector3 headWorld = player.position;
+            headWorld.y += 1.8f;
+            Vector3 head{};
+            if (!WorldToScreenSafe(player.position, feet) || !WorldToScreenSafe(headWorld, head))
+                continue;
+
+            const ImVec2 foot2d(feet.x, screenSize.y - feet.y);
+            const ImVec2 head2d(head.x, screenSize.y - head.y);
+            if (foot2d.x < -100.f || foot2d.x > screenSize.x + 100.f ||
+                foot2d.y < -100.f || foot2d.y > screenSize.y + 100.f)
+                continue;
+
+            if (Config::esp_tracers)
+                draw->AddLine(ImVec2(screenSize.x * 0.5f, screenSize.y), foot2d,
+                    ImGui::ColorConvertFloat4ToU32(ImVec4(0.35f, 0.80f, 1.0f, 0.70f)), 1.2f);
+
+            if (!Config::player_esp)
+                continue;
+
+            const float height = fmaxf(18.f, fabsf(foot2d.y - head2d.y));
+            const float width = height * 0.42f;
+            const ImVec2 top(head2d.x - width * 0.5f, head2d.y);
+            const ImVec2 bottom(head2d.x + width * 0.5f, foot2d.y);
+            draw->AddRect(top, bottom, boxColor, 0.f, 0, 1.3f);
+
+            char label[128]{};
+            std::snprintf(label, sizeof(label), "[%u] %s%s", static_cast<unsigned>(player.id),
+                player.name[0] ? player.name : "Player", player.health > 0 ? "" : "");
+            const ImVec2 labelSize = ImGui::CalcTextSize(label);
+            draw->AddText(ImVec2(head2d.x - labelSize.x * 0.5f, top.y - labelSize.y - 2.f), textColor, label);
+            if (player.health > 0)
+            {
+                char health[32]{};
+                std::snprintf(health, sizeof(health), "%d HP", player.health);
+                const ImVec2 healthSize = ImGui::CalcTextSize(health);
+                draw->AddText(ImVec2(head2d.x - healthSize.x * 0.5f, bottom.y + 2.f), IM_COL32(130, 255, 150, 230), health);
+            }
+        }
+    }
+
     if (!Config::performance_overlay && !Config::net_overlay)
         return;
 
@@ -701,6 +758,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
 
     PollNetworkAndPlayers();
     PollFireModeSwitchFromInput();
+    PollClickTeleport();
     ApplyCastingCamera();
     PollEasterEggs();
 
@@ -923,12 +981,13 @@ void Menu(bool renderMenu)
                 ImGui::SliderFloat("Move speed", &Config::Values::movespeed, 4500.f, 15000.f);
                 ImGui::SliderFloat("Air speed", &Config::Values::speedfactor, 1.f, 10.f);
             }
+            ToggleSwitch("ClickTP", &Config::click_tp, "Right-click to teleport to the surface under your crosshair.");
             ToggleSwitch("Frog mode", &Config::frog_mode);
             ToggleSwitch("Space bullets", &Config::space_bullets);
             ToggleSwitch("FOV adjust", &Config::fov_adjust);
             if (Config::fov_adjust)
                 ImGui::SliderFloat("FOV", &Config::Values::fov, 60.f, 160.f, "%.0f");
-            ToggleSwitch("Wallhacks", &Config::wallhackz);
+            ToggleSwitch("X-Ray", &Config::wallhackz, "Shows player outlines through geometry.");
             ToggleSwitch("Fullbright", &Config::fullbright);
             ToggleSwitch("Low graphics", &Config::low_graphics);
         });
@@ -1248,9 +1307,10 @@ void Menu(bool renderMenu)
         }
         else if (selectedTab == 1) // Movement
         {
+            ImGui::TextDisabled("Labels: [CS] client-side only  |  [SS] gameplay/network-affecting");
             ImGui::Columns(2, nullptr, false);
             SectionCard("MoveSpeed", "Locomotion", 240.f, [] {
-                ToggleSwitch("Super speed", &Config::super_speed, "Increases ground and air movement speed.");
+                ToggleSwitch("Super speed [SS]", &Config::super_speed, "Changes movement state and may be network-visible.");
                 if (Config::super_speed)
                 {
                     ImGui::SliderFloat("Movement speed", &Config::Values::movespeed, 4500.f, 15000.f);
@@ -1261,7 +1321,8 @@ void Menu(bool renderMenu)
                     Config::Values::speedfactor = 1.f;
                     Config::Values::movespeed = 4500.f;
                 }
-                ToggleSwitch("Frog mode", &Config::frog_mode, "Refills the jump counter.");
+                ToggleSwitch("ClickTP [SS]", &Config::click_tp, "Right-click to teleport to the surface under your crosshair.");
+                ToggleSwitch("Frog mode [SS]", &Config::frog_mode, "Refills the jump counter.");
                 ToggleSwitch("Auto respawn", &Config::auto_respawn, "Automatically respawns on death.");
             });
 
@@ -1275,22 +1336,23 @@ void Menu(bool renderMenu)
         }
         else if (selectedTab == 2) // Visuals
         {
+            ImGui::TextDisabled("Labels: [CS] client-side only  |  [SS] gameplay/network-affecting");
             ImGui::Columns(2, nullptr, false);
             SectionCard("VisWorld", "Camera & World", 275.f, [] {
-                ToggleSwitch("Wallhacks", &Config::wallhackz, "Shows player outlines through geometry.");
-                ToggleSwitch("Fullbright", &Config::fullbright, "Brightens the scene.");
-                ToggleSwitch("Low graphics / FPS boost", &Config::low_graphics, "Lowers texture/particle/AA quality.");
-                ToggleSwitch("FOV adjust", &Config::fov_adjust, "Changes camera field of view.");
-                ToggleSwitch("Spectator / Casting", &Config::casting_mode, "Shows player IDs and follows a selected player camera.");
+                ToggleSwitch("X-Ray [CS]", &Config::wallhackz, "Shows player outlines through geometry.");
+                ToggleSwitch("Fullbright [CS]", &Config::fullbright, "Brightens the scene.");
+                ToggleSwitch("Low graphics / FPS boost [CS]", &Config::low_graphics, "Lowers texture/particle/AA quality.");
+                ToggleSwitch("FOV adjust [CS]", &Config::fov_adjust, "Changes camera field of view.");
+                ToggleSwitch("Spectator / Casting [CS]", &Config::casting_mode, "Shows player IDs and follows a selected player camera.");
                 if (Config::fov_adjust)
                     ImGui::SliderFloat("FOV", &Config::Values::fov, 60.f, 160.f, "%.0f");
             });
 
             ImGui::NextColumn();
             SectionCard("VisCosmetic", "ESP, Crosshair & Cosmetics", 275.f, [] {
-                ToggleSwitch("Player ESP", &Config::player_esp, "2D cornered boxes, health bars, names, and distances.");
-                ToggleSwitch("Snaplines / Tracers", &Config::esp_tracers, "Lines from bottom center to live enemies.");
-                ToggleSwitch("Offscreen arrows", &Config::offscreen_arrows, "Directional arrows pointing to offscreen enemies.");
+                ToggleSwitch("Player ESP [CS]", &Config::player_esp, "2D cornered boxes, health bars, names, and distances.");
+                ToggleSwitch("Snaplines / Tracers [CS]", &Config::esp_tracers, "Lines from bottom center to live enemies.");
+                ToggleSwitch("Offscreen arrows [CS]", &Config::offscreen_arrows, "Directional arrows pointing to offscreen enemies.");
                 ToggleSwitch("Custom crosshair", &Config::custom_crosshair, "Theme-accented crosshair at screen center.");
                 if (Config::custom_crosshair)
                 {

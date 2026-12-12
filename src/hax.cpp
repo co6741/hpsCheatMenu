@@ -6,6 +6,7 @@
 #include <cwctype>
 #include <cctype>
 #include <atomic>
+#include <cstring>
 #include <mmsystem.h>
 #include "../hdr/offsets.h"
 #include "../hdr/hax.h"
@@ -43,19 +44,20 @@ namespace
         if (!enabled)
             return;
 
-        enabled = false;
         const uint32_t bit = 1u << static_cast<uint32_t>(id);
+        // Clear the previous report when a user manually re-enables a module,
+        // so a later independent failure is visible again.
+        gModuleFailureMask.fetch_and(~bit, std::memory_order_acq_rel);
+        enabled = false;
         const uint32_t previous = gModuleFailureMask.fetch_or(bit, std::memory_order_acq_rel);
         if ((previous & bit) != 0)
             return;
 
-        char title[96]{};
-        char message[192]{};
-        std::snprintf(title, sizeof(title), "%s [%s]", name, tag);
-        std::snprintf(message, sizeof(message), "Disabled for \"%s\"", reason);
+        char message[256]{};
+        std::snprintf(message, sizeof(message), "%s [%s] disabled: %s", name, tag, reason);
         OutputDebugStringA(message);
         OutputDebugStringA("\n");
-        Toasts::Push(Toasts::Type::Error, title, message, 5.0f);
+        Toasts::Push(Toasts::Type::Error, "FAILURE", message, 5.0f);
     }
 
     bool IsFiniteVector(const Vector3& value)
@@ -178,6 +180,11 @@ namespace
         }
     }
 
+    bool InitRainbowInterop();
+    bool SetTransformPositionSafe(UnityEngine_Transform_o* transform, const MethodInfo* setter,
+        float x, float y, float z);
+    UnityEngine_Camera_o* GetMainCameraSafe(const MethodInfo* getter);
+
     void PollFireModeSwitch()
     {
         if (!IsGameFocused() || (GetAsyncKeyState(VK_MBUTTON) & 1) == 0)
@@ -274,10 +281,9 @@ namespace
                 return;
             // Only update the target point. The game's own input/update path
             // remains responsible for aiming and firing state transitions.
-            auto* aimPos = reinterpret_cast<float*>(reinterpret_cast<uintptr_t>(firearms) + 0x130);
-            aimPos[0] = target.x;
-            aimPos[1] = target.y;
-            aimPos[2] = target.z;
+            firearms->fields.aimPos.fields.x = target.x;
+            firearms->fields.aimPos.fields.y = target.y;
+            firearms->fields.aimPos.fields.z = target.z;
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
@@ -354,6 +360,9 @@ namespace
     const MethodInfo* g_getMaterial{};
     const MethodInfo* g_getMainCamera{};
     const MethodInfo* g_worldToScreen1{};
+    const MethodInfo* g_screenPointToRay{};
+    const MethodInfo* g_physicsRaycast{};
+    const MethodInfo* g_changeNoClip{};
     const MethodInfo* g_setFog{};
     const MethodInfo* g_setAmbientLight{};
     const MethodInfo* g_setAmbientIntensity{};
@@ -425,7 +434,10 @@ namespace
         {
             g_getMainCamera = g_methodFromName(cameraClass, "get_main", 0);
             g_worldToScreen1 = g_methodFromName(cameraClass, "WorldToScreenPoint", 1);
+            g_screenPointToRay = g_methodFromName(cameraClass, "ScreenPointToRay", 1);
         }
+        if (Il2CppClass* physicsClass = g_classFromName(image, "UnityEngine", "Physics"))
+            g_physicsRaycast = g_methodFromName(physicsClass, "Raycast", 3);
         if (!g_getGameObject || !g_getComponentsInChildren || !g_getMaterial)
         {
             g_getGameObject = nullptr;
@@ -450,6 +462,25 @@ namespace
         g_materialColor = reinterpret_cast<tMaterialColor>(Globals::Hax::gameAssembly + 0x37F4D0);
 
         const void* gameAssemblyImage = g_assemblyGetImage(g_assemblyOpen(domain, "Assembly-CSharp"));
+        if (gameAssemblyImage)
+        {
+            const char* namespaces[] = { "", "Player", "Multiplayer" };
+            const char* names[] = { "ChangeNoClip", "changeNoClip", "ToggleNoClip", "NoClip" };
+            for (const char* nameSpace : namespaces)
+            {
+                if (g_changeNoClip)
+                    break;
+                Il2CppClass* movement = g_classFromName(gameAssemblyImage, nameSpace, "PlayerMovement");
+                if (!movement)
+                    continue;
+                for (const char* name : names)
+                {
+                    g_changeNoClip = g_methodFromName(movement, name, 0);
+                    if (g_changeNoClip)
+                        break;
+                }
+            }
+        }
         Il2CppClass* weaponManager = gameAssemblyImage
             ? g_classFromName(gameAssemblyImage, "Weapon", "WeaponManager")
             : nullptr;
@@ -727,13 +758,19 @@ namespace
         return found;
     }
 
+    bool TryWorldToScreen(const Vector3& pos, UnityEngine_Vector3_o& outScreen);
+
     bool FindNearestAimTarget(Vector3& target)
     {
         Vector3 localPosition{};
         if (!ReadPlayerPosition(Globals::Hax::localPlayer, localPosition))
             return false;
 
-        float bestDistance = 1.0e30f;
+        RECT rect{};
+        const bool haveViewport = Globals::Gui::window && GetClientRect(Globals::Gui::window, &rect);
+        const float centerX = haveViewport ? (static_cast<float>(rect.right) - rect.left) * 0.5f : 0.f;
+        const float centerY = haveViewport ? (static_cast<float>(rect.bottom) - rect.top) * 0.5f : 0.f;
+        float bestScore = 1.0e30f;
         bool found = false;
         std::lock_guard<std::mutex> lock(Globals::Hax::playerListMutex);
         for (const auto& snapshot : Globals::Hax::playerSnapshots)
@@ -745,29 +782,77 @@ namespace
             const float dy = snapshot.position.y - localPosition.y;
             const float dz = snapshot.position.z - localPosition.z;
             const float distance = dx * dx + dy * dy + dz * dz;
-            if (distance <= Config::Values::aim_range * Config::Values::aim_range && distance < bestDistance)
+            if (distance > Config::Values::aim_range * Config::Values::aim_range)
+                continue;
+
+            float score = distance;
+            Vector3 aimPoint = snapshot.position;
+            aimPoint.y += 1.15f;
+            UnityEngine_Vector3_o screen{};
+            if (haveViewport && TryWorldToScreen(aimPoint, screen) && screen.fields.z > 0.05f)
             {
-                bestDistance = distance;
-                target = snapshot.position;
+                const float sx = screen.fields.x - centerX;
+                const float sy = (static_cast<float>(rect.bottom) - screen.fields.y) - centerY;
+                score = sx * sx + sy * sy;
+            }
+
+            if (score < bestScore)
+            {
+                bestScore = score;
+                target = aimPoint;
                 found = true;
             }
         }
         return found;
     }
 
+    bool UnboxVector3(Il2CppObject* value, UnityEngine_Vector3_o& output)
+    {
+        if (!value)
+            return false;
+
+        __try
+        {
+            std::memcpy(&output,
+                reinterpret_cast<const unsigned char*>(value) + sizeof(Il2CppObject),
+                sizeof(output));
+            return std::isfinite(output.fields.x) &&
+                std::isfinite(output.fields.y) &&
+                std::isfinite(output.fields.z);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+
     bool TryWorldToScreen(const Vector3& pos, UnityEngine_Vector3_o& outScreen)
     {
         __try
         {
-            UnityEngine_Camera_o* cam = Globals::Hax::oCurrent ? Globals::Hax::oCurrent() : nullptr;
+            UnityEngine_Camera_o* cam = g_getMainCamera ? GetMainCameraSafe(g_getMainCamera) : nullptr;
+            if (!cam && Globals::Hax::oCurrent)
+                cam = Globals::Hax::oCurrent();
             if (!cam)
                 cam = Globals::Hax::camera;
-            if (!cam || !Globals::Hax::oWorldToScreenPoint)
+            if (!cam)
                 return false;
             UnityEngine_Vector3_o worldPos{};
             worldPos.fields.x = pos.x;
             worldPos.fields.y = pos.y;
             worldPos.fields.z = pos.z;
+
+            if (InitRainbowInterop() && g_worldToScreen1 && g_runtimeInvoke)
+            {
+                void* args[] = { &worldPos };
+                Il2CppException* exception = nullptr;
+                auto* boxed = g_runtimeInvoke(g_worldToScreen1, cam, args, &exception);
+                if (!exception && UnboxVector3(boxed, outScreen))
+                    return true;
+            }
+
+            if (!Globals::Hax::oWorldToScreenPoint)
+                return false;
             outScreen = Globals::Hax::oWorldToScreenPoint(cam, worldPos, 0);
             return std::isfinite(outScreen.fields.x) && std::isfinite(outScreen.fields.y) && std::isfinite(outScreen.fields.z);
         }
@@ -866,6 +951,97 @@ namespace
             return nullptr;
         }
     }
+
+    bool ReadBoxedBool(Il2CppObject* value)
+    {
+        if (!value)
+            return false;
+
+        __try
+        {
+            return *reinterpret_cast<const bool*>(reinterpret_cast<const unsigned char*>(value) + sizeof(Il2CppObject));
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+
+    bool UnboxRay(Il2CppObject* value, UnityEngine_Ray_o& output)
+    {
+        if (!value)
+            return false;
+
+        __try
+        {
+            std::memcpy(&output,
+                reinterpret_cast<const unsigned char*>(value) + sizeof(Il2CppObject),
+                sizeof(output));
+            return IsFiniteVector({
+                output.fields.m_Origin.fields.x,
+                output.fields.m_Origin.fields.y,
+                output.fields.m_Origin.fields.z });
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+
+    void PollClickTeleportInternal()
+    {
+        if (!Config::click_tp || !IsGameFocused() ||
+            Globals::Gui::menuOpen.load(std::memory_order_acquire) ||
+            PollChatInputState() || (GetAsyncKeyState(VK_RBUTTON) & 1) == 0)
+            return;
+
+        if (!InitRainbowInterop() || !g_runtimeInvoke || !g_screenPointToRay ||
+            !g_physicsRaycast || !Globals::Hax::localPlayer || !Globals::Hax::oTransform)
+            return;
+
+        RECT rect{};
+        if (!GetClientRect(Globals::Gui::window, &rect))
+            return;
+
+        auto* camera = g_getMainCamera ? GetMainCameraSafe(g_getMainCamera) : Globals::Hax::camera;
+        if (!camera)
+            return;
+        Globals::Hax::camera = camera;
+
+        UnityEngine_Vector3_o screen{};
+        screen.fields.x = (static_cast<float>(rect.right) - static_cast<float>(rect.left)) * 0.5f;
+        screen.fields.y = (static_cast<float>(rect.bottom) - static_cast<float>(rect.top)) * 0.5f;
+        void* screenArgs[] = { &screen };
+        Il2CppException* exception = nullptr;
+        auto* boxedRay = g_runtimeInvoke(g_screenPointToRay, camera, screenArgs, &exception);
+        if (exception)
+            return;
+
+        UnityEngine_Ray_o ray{};
+        if (!UnboxRay(boxedRay, ray))
+            return;
+
+        UnityEngine_RaycastHit_o hit{};
+        float maxDistance = 250.f;
+        void* raycastArgs[] = { &ray, &hit, &maxDistance };
+        exception = nullptr;
+        auto* boxedHit = g_runtimeInvoke(g_physicsRaycast, nullptr, raycastArgs, &exception);
+        if (exception || !ReadBoxedBool(boxedHit))
+            return;
+
+        const auto& point = hit.fields.m_Point.fields;
+        const auto& normal = hit.fields.m_Normal.fields;
+        Vector3 target{ point.x + normal.x * 0.7f, point.y + normal.y * 0.7f + 0.15f, point.z + normal.z * 0.7f };
+        if (!IsFiniteVector(target))
+            return;
+
+        auto* playerTransform = reinterpret_cast<UnityEngine_Transform_o*>(Globals::Hax::oTransform(Globals::Hax::localPlayer));
+        if (!playerTransform || !playerTransform->klass || !g_methodFromName)
+            return;
+        const MethodInfo* setter = g_methodFromName(reinterpret_cast<Il2CppClass*>(playerTransform->klass), "set_position", 1);
+        if (SetTransformPositionSafe(playerTransform, setter, target.x, target.y, target.z))
+            Toasts::Push(Toasts::Type::Accent, "ClickTP", "Teleported to crosshair hit", 1.5f);
+    }
 }
 
 void ShutdownCatChatWorker()
@@ -876,6 +1052,20 @@ void ShutdownCatChatWorker()
 void PollFireModeSwitchFromInput()
 {
     PollFireModeSwitch();
+}
+
+void PollClickTeleport()
+{
+    PollClickTeleportInternal();
+}
+
+bool WorldToScreenSafe(const Vector3& world, Vector3& outScreen)
+{
+    UnityEngine_Vector3_o projected{};
+    if (!TryWorldToScreen(world, projected) || projected.fields.z <= 0.05f)
+        return false;
+    outScreen = { projected.fields.x, projected.fields.y, projected.fields.z };
+    return IsFiniteVector(outScreen);
 }
 
 void ApplyCastingCamera()
@@ -1195,8 +1385,10 @@ void __stdcall hkFirearms_Update(Firearms_o* __this, MethodInfo* method)
         if (FindNearestAimTarget(target))
         {
             const float strength = fmaxf(0.01f, fminf(Config::Values::aim_strength, 1.0f));
-            const auto* aimPos = reinterpret_cast<const float*>(reinterpret_cast<uintptr_t>(__this) + 0x130);
-            const Vector3 current{ aimPos[0], aimPos[1], aimPos[2] };
+            const Vector3 current{
+                __this->fields.aimPos.fields.x,
+                __this->fields.aimPos.fields.y,
+                __this->fields.aimPos.fields.z };
             if (!IsFiniteVector(current) || !IsFiniteVector(target))
             {
                 DisableModule(Config::aim_assist, ModuleId::AimAssist, "Aim Assist", "CS", "invalid target coordinates");
@@ -1549,9 +1741,14 @@ void __stdcall hkPlayerMovement_Update(PlayerMovement_o* __this, MethodInfo* met
     const bool vDown = IsGameFocused() && !chatInputOpen && (GetAsyncKeyState('V') & 0x8000) != 0;
     if (__this && vDown && !vWasDown)
     {
-        using tChangeNoClip = void(__fastcall*)(PlayerMovement_o*, MethodInfo*);
-        auto changeNoClip = reinterpret_cast<tChangeNoClip>(Globals::Hax::gameAssembly + 0x503270);
-        changeNoClip(__this, nullptr);
+        using tChangeNoClip = void(__fastcall*)(PlayerMovement_o*, const MethodInfo*);
+        tChangeNoClip changeNoClip = nullptr;
+        if (InitRainbowInterop() && g_changeNoClip && g_changeNoClip->methodPointer)
+            changeNoClip = reinterpret_cast<tChangeNoClip>(g_changeNoClip->methodPointer);
+        if (changeNoClip)
+            changeNoClip(__this, g_changeNoClip);
+        else
+            Toasts::Push(Toasts::Type::Error, "Noclip", "Disabled: ChangeNoClip method was not found", 4.0f);
     }
     vWasDown = vDown;
 
@@ -1800,6 +1997,23 @@ void PollNetworkAndPlayers()
     if (now - lastPollMs < 100)
         return;
     lastPollMs = now;
+
+    // Refresh transforms independently of ClientPlayer.Update. The radar and
+    // ESP should follow live movement even when Unity does not invoke that
+    // managed update on the same cadence as the render loop.
+    {
+        std::lock_guard<std::mutex> lock(Globals::Hax::playerListMutex);
+        for (auto& snapshot : Globals::Hax::playerSnapshots)
+        {
+            Vector3 position{};
+            if (ReadPlayerPosition(snapshot.player, position))
+            {
+                snapshot.position = position;
+                snapshot.hasPosition = true;
+                snapshot.lastSeenMs = now;
+            }
+        }
+    }
 
     static bool wasConnected = false;
     static bool wasStarted = false;
