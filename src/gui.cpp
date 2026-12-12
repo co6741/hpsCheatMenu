@@ -670,7 +670,7 @@ static void DrawKoenigseggBadge()
     {
         draw->AddImage(reinterpret_cast<ImTextureID>(logo),
             ImVec2(badgeMin.x + 7.f, badgeMin.y + 5.f), ImVec2(badgeMin.x + 33.f, badgeMin.y + 35.f),
-            ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, 245));
+            ImVec2(0.315f, 0.044f), ImVec2(0.685f, 0.956f), IM_COL32(255, 255, 255, 245));
     }
     else
     {

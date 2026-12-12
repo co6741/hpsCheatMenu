@@ -89,10 +89,11 @@ namespace
             {
                 Gdiplus::Color color{};
                 bitmap.GetPixel(x, y, &color);
+                const bool logo = resourceId == 118;
                 pixels[static_cast<size_t>(y) * width + x] =
-                    (static_cast<uint32_t>(color.GetBlue()) << 16) |
-                    (static_cast<uint32_t>(color.GetGreen()) << 8) |
-                    static_cast<uint32_t>(color.GetRed()) |
+                    (static_cast<uint32_t>(logo ? 255 : color.GetBlue()) << 16) |
+                    (static_cast<uint32_t>(logo ? 255 : color.GetGreen()) << 8) |
+                    static_cast<uint32_t>(logo ? 255 : color.GetRed()) |
                     (static_cast<uint32_t>(color.GetAlpha()) << 24);
             }
 

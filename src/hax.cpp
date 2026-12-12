@@ -32,6 +32,7 @@ namespace
         FastBullets,
         DamageBoost,
         MultiBullet,
+        FovAdjust,
         SwearBypass,
         Count
     };
@@ -359,10 +360,13 @@ namespace
     const MethodInfo* g_getComponentsInChildren{};
     const MethodInfo* g_getMaterial{};
     const MethodInfo* g_getMainCamera{};
+    const MethodInfo* g_setFieldOfView{};
     const MethodInfo* g_worldToScreen1{};
     const MethodInfo* g_screenPointToRay{};
     const MethodInfo* g_physicsRaycast{};
     const MethodInfo* g_changeNoClip{};
+    int g_changeNoClipArgs = 0;
+    bool g_noClipEnabled = false;
     const MethodInfo* g_setFog{};
     const MethodInfo* g_setAmbientLight{};
     const MethodInfo* g_setAmbientIntensity{};
@@ -371,6 +375,47 @@ namespace
     UnityEngine_Component_array* g_weaponRenderers{};
     UnityEngine_Transform_o* g_cachedWeapon{};
     WeaponManager_StaticFields* g_weaponManagerStatics{};
+
+    static const MethodInfo* ResolveNoClipMethod()
+    {
+        if (g_changeNoClip)
+            return g_changeNoClip;
+        if (!g_assemblyOpen || !g_assemblyGetImage || !g_classFromName || !g_methodFromName)
+            return nullptr;
+
+        void* domain = g_domainGet ? g_domainGet() : nullptr;
+        const void* assembly = domain ? g_assemblyOpen(domain, "Assembly-CSharp") : nullptr;
+        const void* image = assembly ? g_assemblyGetImage(assembly) : nullptr;
+        if (!image)
+            return nullptr;
+
+        const char* namespaces[] = { "", "Player", "Multiplayer", "Movement" };
+        const char* names[] = {
+            "ChangeNoClip", "changeNoClip", "ToggleNoClip", "NoClip",
+            "SetNoClip", "set_noClip", "SetNoclip", "set_noclip"
+        };
+        for (const char* nameSpace : namespaces)
+        {
+            Il2CppClass* movement = g_classFromName(image, nameSpace, "PlayerMovement");
+            if (!movement)
+                continue;
+            for (const char* name : names)
+            {
+                // The game’s toggle is normally parameterless. Trying one
+                // argument as well accommodates builds exposing SetNoClip(bool).
+                g_changeNoClip = g_methodFromName(movement, name, 0);
+                g_changeNoClipArgs = 0;
+                if (!g_changeNoClip)
+                {
+                    g_changeNoClip = g_methodFromName(movement, name, 1);
+                    g_changeNoClipArgs = 1;
+                }
+                if (g_changeNoClip)
+                    return g_changeNoClip;
+            }
+        }
+        return nullptr;
+    }
     bool g_lastMonkeyMode = false;
 
     UnityEngine_Color_o RainbowColor(float hue)
@@ -433,6 +478,7 @@ namespace
         if (Il2CppClass* cameraClass = g_classFromName(image, "UnityEngine", "Camera"))
         {
             g_getMainCamera = g_methodFromName(cameraClass, "get_main", 0);
+            g_setFieldOfView = g_methodFromName(cameraClass, "set_fieldOfView", 1);
             g_worldToScreen1 = g_methodFromName(cameraClass, "WorldToScreenPoint", 1);
             g_screenPointToRay = g_methodFromName(cameraClass, "ScreenPointToRay", 1);
         }
@@ -464,22 +510,7 @@ namespace
         const void* gameAssemblyImage = g_assemblyGetImage(g_assemblyOpen(domain, "Assembly-CSharp"));
         if (gameAssemblyImage)
         {
-            const char* namespaces[] = { "", "Player", "Multiplayer" };
-            const char* names[] = { "ChangeNoClip", "changeNoClip", "ToggleNoClip", "NoClip" };
-            for (const char* nameSpace : namespaces)
-            {
-                if (g_changeNoClip)
-                    break;
-                Il2CppClass* movement = g_classFromName(gameAssemblyImage, nameSpace, "PlayerMovement");
-                if (!movement)
-                    continue;
-                for (const char* name : names)
-                {
-                    g_changeNoClip = g_methodFromName(movement, name, 0);
-                    if (g_changeNoClip)
-                        break;
-                }
-            }
+        ResolveNoClipMethod();
         }
         Il2CppClass* weaponManager = gameAssemblyImage
             ? g_classFromName(gameAssemblyImage, "Weapon", "WeaponManager")
@@ -1742,11 +1773,22 @@ void __stdcall hkPlayerMovement_Update(PlayerMovement_o* __this, MethodInfo* met
     if (__this && vDown && !vWasDown)
     {
         using tChangeNoClip = void(__fastcall*)(PlayerMovement_o*, const MethodInfo*);
-        tChangeNoClip changeNoClip = nullptr;
-        if (InitRainbowInterop() && g_changeNoClip && g_changeNoClip->methodPointer)
-            changeNoClip = reinterpret_cast<tChangeNoClip>(g_changeNoClip->methodPointer);
-        if (changeNoClip)
-            changeNoClip(__this, g_changeNoClip);
+        using tSetNoClip = void(__fastcall*)(PlayerMovement_o*, bool, const MethodInfo*);
+        ResolveNoClipMethod();
+        if (g_changeNoClip && g_changeNoClip->methodPointer)
+        {
+            if (g_changeNoClipArgs == 1)
+            {
+                g_noClipEnabled = !g_noClipEnabled;
+                reinterpret_cast<tSetNoClip>(g_changeNoClip->methodPointer)(__this, g_noClipEnabled, g_changeNoClip);
+            }
+            else
+            {
+                reinterpret_cast<tChangeNoClip>(g_changeNoClip->methodPointer)(__this, g_changeNoClip);
+                g_noClipEnabled = !g_noClipEnabled;
+            }
+            Toasts::Push(Toasts::Type::Info, "Noclip", g_noClipEnabled ? "Enabled" : "Disabled", 2.0f);
+        }
         else
             Toasts::Push(Toasts::Type::Error, "Noclip", "Disabled: ChangeNoClip method was not found", 4.0f);
     }
@@ -1809,12 +1851,19 @@ void __stdcall hkPlayerMovement_Update(PlayerMovement_o* __this, MethodInfo* met
 
     if (Config::fov_adjust)
     {
-        using tGetCurrentCamera = UnityEngine_Camera_o*(__fastcall*)(MethodInfo*);
-        using tSetFieldOfView = void(__fastcall*)(UnityEngine_Camera_o*, float, MethodInfo*);
-        auto getCurrentCamera = reinterpret_cast<tGetCurrentCamera>(Globals::Hax::gameAssembly + 0x17742c0);
-        auto setFieldOfView = reinterpret_cast<tSetFieldOfView>(Globals::Hax::gameAssembly + 0x1774bd0);
-        if (auto camera = getCurrentCamera(nullptr))
-            setFieldOfView(camera, Config::Values::fov, nullptr);
+        if (InitRainbowInterop() && g_setFieldOfView && g_runtimeInvoke)
+        {
+            UnityEngine_Camera_o* camera = GetMainCameraSafe(g_getMainCamera);
+            if (camera)
+            {
+                float fov = (std::max)(30.f, (std::min)(170.f, Config::Values::fov));
+                void* args[] = { &fov };
+                Il2CppException* exception = nullptr;
+                g_runtimeInvoke(g_setFieldOfView, camera, args, &exception);
+                if (exception)
+                    DisableModule(Config::fov_adjust, ModuleId::FovAdjust, "FOV Adjust", "CS", "Camera.fieldOfView setter threw");
+            }
+        }
     }
 
     return;
