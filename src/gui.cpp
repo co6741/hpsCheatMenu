@@ -35,7 +35,10 @@ static const char* kThemeNames[] = {
     "Plasma Wave [Pulse]",
     "Inferno [Pulse]",
     "Aurora [Pulse]",
-    "RGB Chroma [Pulse]"
+    "RGB Chroma [Pulse]",
+    "Windows 7 Aero",
+    "Koenigsegg Naked Carbon",
+    "Jesko Menu [Easter Egg]"
 };
 static const char* kFontNames[] = { "Default", "Arial", "Consolas", "Courier New", "Segoe UI", "Tahoma" };
 static const char* kFireRatePresetNames[] = { "Manual", "Fast", "Very fast", "24.0" };
@@ -78,6 +81,10 @@ static bool IsPulsingTheme(int theme)
 {
     return theme >= 11 && theme < IM_ARRAYSIZE(kThemeNames);
 }
+
+static constexpr int kWindows7AeroTheme = 18;
+static constexpr int kNakedCarbonTheme = 19;
+static constexpr int kJeskoTheme = 20;
 
 static bool ContainsCaseInsensitive(const char* haystack, const char* needle)
 {
@@ -196,6 +203,27 @@ static void ApplyTheme(ImGuiStyle& style, int theme)
                 t * 0.65f);
             break;
         case 17: // RGB Chroma
+        {
+            const float hue = fmodf(t * 0.22f, 1.f);
+            accent = ImColor::HSV(hue, 0.82f, 1.00f);
+            bg = ImVec4(0.045f + accent.x * 0.03f, 0.045f + accent.y * 0.03f, 0.055f + accent.z * 0.03f, 0.97f);
+            break;
+        }
+        case kWindows7AeroTheme:
+            bg = LerpColor(ImVec4(0.055f, 0.11f, 0.19f, 0.94f), ImVec4(0.12f, 0.25f, 0.42f, 0.94f), 0.35f + wave * 0.25f);
+            accent = LerpColor(ImVec4(0.28f, 0.70f, 1.00f, 1.f), ImVec4(0.72f, 0.92f, 1.00f, 1.f), wave);
+            borderPulse = 0.45f + 0.30f * wave;
+            break;
+        case kNakedCarbonTheme:
+            bg = LerpColor(ImVec4(0.018f, 0.020f, 0.024f, 0.98f), ImVec4(0.075f, 0.082f, 0.095f, 0.98f), wave * 0.28f);
+            accent = ImVec4(0.78f, 0.82f, 0.88f, 1.f);
+            borderPulse = 0.46f;
+            break;
+        case kJeskoTheme:
+            bg = LerpColor(ImVec4(0.008f, 0.008f, 0.012f, 0.98f), ImVec4(0.16f, 0.006f, 0.012f, 0.98f), wave);
+            accent = LerpColor(ImVec4(0.38f, 0.015f, 0.025f, 1.f), ImVec4(1.00f, 0.08f, 0.12f, 1.f), wave);
+            borderPulse = 0.42f + 0.48f * wave;
+            break;
         default:
         {
             const float hue = fmodf(t * 0.22f, 1.f);
@@ -585,16 +613,17 @@ static void DrawHudOverlays()
     const bool desynced = Globals::Net::isDesynced.load(std::memory_order_relaxed);
 
     char hudText[160]{};
+    const char* menuLabel = Config::theme_index == kJeskoTheme ? "JESKO MENU" : "HP's Menu";
     if (connected)
     {
-        std::snprintf(hudText, sizeof(hudText), "HP's Menu  |  %.0f FPS  |  %d ms%s",
+        std::snprintf(hudText, sizeof(hudText), "%s  |  %.0f FPS  |  %d ms%s", menuLabel,
             io.Framerate,
             ping >= 0 ? ping : 0,
             desynced ? "  |  DESYNC" : "");
     }
     else
     {
-        std::snprintf(hudText, sizeof(hudText), "HP's Menu  |  %.0f FPS  |  Offline", io.Framerate);
+        std::snprintf(hudText, sizeof(hudText), "%s  |  %.0f FPS  |  Offline", menuLabel, io.Framerate);
     }
 
     const ImVec2 textSize = ImGui::CalcTextSize(hudText);
@@ -612,6 +641,44 @@ static void DrawHudOverlays()
     draw->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), ImGui::ColorConvertFloat4ToU32(ImVec4(accent.x, accent.y, accent.z, 0.50f)), 7.f, 0, 1.2f);
     draw->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + 3.5f, y1), ImGui::ColorConvertFloat4ToU32(accent), 7.f, ImDrawFlags_RoundCornersLeft);
     draw->AddText(ImVec2(x0 + 12.f, y0 + 6.f), IM_COL32(242, 245, 255, 245), hudText);
+}
+
+static void DrawKoenigseggBadge()
+{
+    // A self-contained wordmark-style badge keeps the easter egg available even
+    // when the external game assets or menu textures are unavailable.
+    const ImGuiIO& io = ImGui::GetIO();
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    if (!draw)
+        return;
+
+    const bool jesko = Config::theme_index == kJeskoTheme;
+    const bool carbon = Config::theme_index == kNakedCarbonTheme;
+    const ImVec4 red = ImVec4(0.95f, 0.05f, 0.08f, 1.f);
+    const ImVec4 silver = ImVec4(0.82f, 0.86f, 0.92f, 1.f);
+    const ImVec4 accent = jesko ? LerpColor(red, ImVec4(1.f, 0.35f, 0.08f, 1.f),
+        0.5f + 0.5f * sinf(static_cast<float>(ImGui::GetTime()) * 4.f)) : silver;
+    const ImU32 accentCol = ImGui::ColorConvertFloat4ToU32(accent);
+    const float width = jesko ? 174.f : 158.f;
+    const float height = 40.f;
+    const ImVec2 badgeMin(io.DisplaySize.x - width - 16.f, 14.f);
+    const ImVec2 badgeMax(badgeMin.x + width, badgeMin.y + height);
+
+    draw->AddRectFilled(badgeMin, badgeMax, IM_COL32(8, 10, 14, 220), 8.f);
+    draw->AddRect(badgeMin, badgeMax, ImGui::ColorConvertFloat4ToU32(ImVec4(accent.x, accent.y, accent.z, 0.78f)), 8.f, 0, 1.4f);
+    if (void* logo = Startup::GetKoenigseggLogo())
+    {
+        draw->AddImage(reinterpret_cast<ImTextureID>(logo),
+            ImVec2(badgeMin.x + 7.f, badgeMin.y + 5.f), ImVec2(badgeMin.x + 33.f, badgeMin.y + 35.f),
+            ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, 245));
+    }
+    else
+    {
+        draw->AddCircle(ImVec2(badgeMin.x + 20.f, badgeMin.y + 20.f), 12.f, accentCol, 24, 1.5f);
+        draw->AddText(ImVec2(badgeMin.x + 14.f, badgeMin.y + 11.f), accentCol, "K");
+    }
+    draw->AddText(ImVec2(badgeMin.x + 39.f, badgeMin.y + 7.f), IM_COL32(242, 245, 250, 245), "KOENIGSEGG");
+    draw->AddText(ImVec2(badgeMin.x + 40.f, badgeMin.y + 23.f), accentCol, jesko ? "JESKO MENU" : (carbon ? "NAKED CARBON" : "AUTOMOTIVE EASTER EGG"));
 }
 
 static void DrawCastingOverlay()
@@ -657,6 +724,8 @@ static void DrawCastingOverlay()
 
 static bool gBananaEasterEgg = false;
 static ULONGLONG gBananaEasterEggUntil = 0;
+static bool gJeskoEasterEgg = false;
+static int gThemeBeforeJesko = 0;
 
 static void PollEasterEggs()
 {
@@ -668,6 +737,37 @@ static void PollEasterEggs()
     static ULONGLONG lastInputMs = 0;
 
     const ULONGLONG now = GetTickCount64();
+    static ULONGLONG f6WindowStart = 0;
+    static int f6Presses = 0;
+    if (GetAsyncKeyState(VK_F6) & 1)
+    {
+        if (f6WindowStart == 0 || now - f6WindowStart > 1400)
+        {
+            f6WindowStart = now;
+            f6Presses = 0;
+        }
+        ++f6Presses;
+        if (f6Presses >= 3)
+        {
+            f6Presses = 0;
+            f6WindowStart = 0;
+            gJeskoEasterEgg = !gJeskoEasterEgg;
+            if (gJeskoEasterEgg)
+            {
+                gThemeBeforeJesko = Config::theme_index == kJeskoTheme ? 0 : Config::theme_index;
+                Config::theme_index = kJeskoTheme;
+            }
+            else if (Config::theme_index == kJeskoTheme)
+            {
+                Config::theme_index = gThemeBeforeJesko;
+            }
+            Toasts::Push(gJeskoEasterEgg ? Toasts::Type::Success : Toasts::Type::Info,
+                "JESKO MENU",
+                gJeskoEasterEgg ? "Unlocked — redline pulse enabled." : "Locked.",
+                3.0f);
+        }
+    }
+
     if (GetAsyncKeyState(VK_F8) & 1)
     {
         gBananaEasterEgg = !gBananaEasterEgg;
@@ -777,6 +877,7 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
     Minimap::Render();
     Minimap::RenderESP();
     DrawHudOverlays();
+    DrawKoenigseggBadge();
     DrawCastingOverlay();
     Startup::Render();
     Toasts::Render();

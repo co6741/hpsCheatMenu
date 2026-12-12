@@ -28,12 +28,13 @@ namespace
 
     std::vector<uint8_t> gStartupWav;
     ID3D11ShaderResourceView* gStartupImage = nullptr;
+    ID3D11ShaderResourceView* gKoenigseggLogo = nullptr;
     ULONG_PTR gGdiPlusToken = 0;
 
-    bool LoadStartupImageIfNeeded()
+    bool LoadEmbeddedImageIfNeeded(int resourceId, ID3D11ShaderResourceView*& output)
     {
-        if (gStartupImage || !Globals::Gui::pDevice)
-            return gStartupImage != nullptr;
+        if (output || !Globals::Gui::pDevice)
+            return output != nullptr;
 
         if (!gGdiPlusToken)
         {
@@ -48,7 +49,7 @@ namespace
             reinterpret_cast<LPCSTR>(&Startup::Render), &module))
             return false;
 
-        HRSRC resource = FindResourceA(module, MAKEINTRESOURCEA(117), RT_RCDATA);
+        HRSRC resource = FindResourceA(module, MAKEINTRESOURCEA(resourceId), RT_RCDATA);
         HGLOBAL loaded = resource ? LoadResource(module, resource) : nullptr;
         const DWORD imageSize = resource ? SizeofResource(module, resource) : 0;
         if (!loaded || imageSize == 0)
@@ -111,10 +112,13 @@ namespace
         ID3D11Texture2D* texture = nullptr;
         if (FAILED(Globals::Gui::pDevice->CreateTexture2D(&desc, &data, &texture)))
             return false;
-        const HRESULT result = Globals::Gui::pDevice->CreateShaderResourceView(texture, nullptr, &gStartupImage);
+        const HRESULT result = Globals::Gui::pDevice->CreateShaderResourceView(texture, nullptr, &output);
         texture->Release();
-        return SUCCEEDED(result) && gStartupImage != nullptr;
+        return SUCCEEDED(result) && output != nullptr;
     }
+
+    bool LoadStartupImageIfNeeded() { return LoadEmbeddedImageIfNeeded(117, gStartupImage); }
+    bool LoadKoenigseggLogoIfNeeded() { return LoadEmbeddedImageIfNeeded(118, gKoenigseggLogo); }
 
     void BuildStartupWavIfNeeded()
     {
@@ -211,6 +215,11 @@ namespace Startup
         return gActive;
     }
 
+    void* GetKoenigseggLogo()
+    {
+        return LoadKoenigseggLogoIfNeeded() ? reinterpret_cast<void*>(gKoenigseggLogo) : nullptr;
+    }
+
     void Render()
     {
         if (!gActive)
@@ -263,6 +272,15 @@ namespace Startup
 
         const ImVec2 screen = io.DisplaySize;
         const ImVec2 center(screen.x * 0.5f, screen.y * 0.5f);
+
+        if (LoadKoenigseggLogoIfNeeded())
+        {
+            const float logoSize = (std::min)(180.f, screen.y * 0.25f);
+            const ImVec2 logoMin(center.x - logoSize * 0.5f, center.y - logoSize * 0.5f - 92.f);
+            const ImVec2 logoMax(logoMin.x + logoSize, logoMin.y + logoSize);
+            draw->AddImage(reinterpret_cast<ImTextureID>(gKoenigseggLogo), logoMin, logoMax,
+                ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, static_cast<int>(225 * alpha)));
+        }
 
         if (LoadStartupImageIfNeeded())
         {
