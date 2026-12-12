@@ -2117,6 +2117,17 @@ void PollNetworkAndPlayers()
     }
 
     const bool started = connected && net.gameStarted;
+    if (!started && wasStarted)
+    {
+        // Match teardown destroys ClientPlayer/Camera objects before the
+        // network singleton always reports disconnected. Drop all borrowed
+        // pointers before the next ESP/radar frame can touch them.
+        std::lock_guard<std::mutex> lock(Globals::Hax::playerListMutex);
+        Globals::Hax::playerList.clear();
+        Globals::Hax::playerSnapshots.clear();
+        Globals::Hax::localPlayer = nullptr;
+        Globals::Hax::camera = nullptr;
+    }
     if (started && !wasStarted && Config::toast_network_events)
         Toasts::Push(Toasts::Type::Accent, "Match Started", "Game is now live!");
     wasStarted = started;

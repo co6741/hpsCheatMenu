@@ -548,7 +548,9 @@ static void DrawHudOverlays()
         draw->AddLine(ImVec2(center.x + 12.f, center.y + 12.f), ImVec2(center.x + 4.f, center.y + 4.f), color, 2.f);
     }
 
-    if (Config::player_esp || Config::esp_tracers)
+    if ((Config::player_esp || Config::esp_tracers) &&
+        Globals::Net::isConnected.load(std::memory_order_relaxed) &&
+        Globals::Net::gameStarted.load(std::memory_order_relaxed))
     {
         std::vector<Globals::PlayerSnapshot> snapshots;
         {
