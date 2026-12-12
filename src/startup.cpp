@@ -242,7 +242,7 @@ namespace Startup
             gActive = false;
             if (!gWelcomeToastSent)
             {
-                Toasts::Push(Toasts::Type::Accent, "HP's Menu", "Ready! Press INSERT to toggle menu.", 4.0f);
+                Toasts::Push(Toasts::Type::Accent, "hpsInternalMenu", "Ready! Press INSERT to toggle menu.", 4.0f);
                 gWelcomeToastSent = true;
             }
             return;
@@ -253,7 +253,7 @@ namespace Startup
             gActive = false;
             if (!gWelcomeToastSent)
             {
-                Toasts::Push(Toasts::Type::Accent, "HP's Menu", "Ready! Press INSERT to toggle menu.", 4.0f);
+                Toasts::Push(Toasts::Type::Accent, "hpsInternalMenu", "Ready! Press INSERT to toggle menu.", 4.0f);
                 gWelcomeToastSent = true;
             }
             return;
@@ -379,7 +379,7 @@ namespace Startup
 
         // Title: "HP's Menu"
         const float textX = c0.x + 112.f;
-        draw->AddText(font, 32.f, ImVec2(textX, c0.y + 36.f), IM_COL32(246, 248, 255, static_cast<int>(255 * alpha)), "hp117's menu");
+        draw->AddText(font, 32.f, ImVec2(textX, c0.y + 36.f), IM_COL32(246, 248, 255, static_cast<int>(255 * alpha)), "hpsInternalMenu");
         draw->AddText(font, 12.f, ImVec2(textX, c0.y + 72.f),
             IM_COL32(111, 190, 238, static_cast<int>(220 * alpha)), "INTERNAL CONTROL DECK");
 

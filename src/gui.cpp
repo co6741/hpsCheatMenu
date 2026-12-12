@@ -614,7 +614,7 @@ static void DrawHudOverlays()
     const bool desynced = Globals::Net::isDesynced.load(std::memory_order_relaxed);
 
     char hudText[160]{};
-    const char* menuLabel = Config::theme_index == kJeskoTheme ? "JESKO MENU" : "HP's Menu";
+    const char* menuLabel = Config::theme_index == kJeskoTheme ? "JESKO MENU" : "hpsInternalMenu";
     if (connected)
     {
         std::snprintf(hudText, sizeof(hudText), "%s  |  %.0f FPS  |  %d ms%s", menuLabel,
@@ -1023,8 +1023,8 @@ void Menu(bool renderMenu)
             ImGui::End();
         };
 
-        panel("HP's Menu", ImVec2(14.f, 60.f), [] {
-            ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_CheckMark], "HP's Menu v117");
+        panel("hpsInternalMenu", ImVec2(14.f, 60.f), [] {
+            ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_CheckMark], "hpsInternalMenu v117");
             ImGui::TextDisabled("ClickGUI Mode");
             if (ImGui::Button("Switch to Remastered UI", ImVec2(-1.f, 0.f)))
                 Config::compact_clickgui = false;
@@ -1152,7 +1152,7 @@ void Menu(bool renderMenu)
     ImGui::SetNextWindowSize(ImVec2(860.f, 590.f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSizeConstraints(ImVec2(680.f, 460.f), ImVec2(1400.f, 960.f));
 
-    ImGui::Begin("HP's Menu v117##Remastered", &::render, Globals::Gui::windowFlags | ImGuiWindowFlags_NoTitleBar);
+    ImGui::Begin("hpsInternalMenu v117##Remastered", &::render, Globals::Gui::windowFlags | ImGuiWindowFlags_NoTitleBar);
 
     const ImGuiStyle& style = ImGui::GetStyle();
     const ImVec4 accent = style.Colors[ImGuiCol_CheckMark];
@@ -1170,7 +1170,7 @@ void Menu(bool renderMenu)
             2.f);
 
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 6.f);
-        ImGui::TextColored(accent, "HP's Menu");
+        ImGui::TextColored(accent, "hpsInternalMenu");
         ImGui::TextDisabled("v117 Remastered");
         ImGui::Spacing();
         ImGui::Separator();
@@ -1537,7 +1537,7 @@ void Menu(bool renderMenu)
                 ImGui::SliderFloat("Duration", &Config::Values::toast_duration, 1.5f, 8.0f, "%.1f s");
                 ImGui::SliderInt("Ping warn", &Config::Values::ping_warn_ms, 60, 400, "%d ms");
                 if (ImGui::Button("Test Toast", ImVec2(-1.f, 28.f)))
-                    Toasts::Push(Toasts::Type::Accent, "HP's Menu", "Toast notifications are active!");
+                    Toasts::Push(Toasts::Type::Accent, "hpsInternalMenu", "Toast notifications are active!");
             });
             ImGui::Columns(1);
         }
@@ -1553,7 +1553,7 @@ void Menu(bool renderMenu)
                 ToggleSwitch("Menu animations", &Config::menu_animations);
                 if (Config::menu_animations)
                     ImGui::SliderFloat("Anim speed", &Config::Values::menu_anim_speed, 1.f, 12.f, "%.1fx");
-                ToggleSwitch("Startup screen", &Config::startup_screen, "Show HP's Menu splash on launch.");
+                ToggleSwitch("Startup screen", &Config::startup_screen, "Show hpsInternalMenu splash on launch.");
                 ToggleSwitch("Startup sound", &Config::startup_sound, "Play synthesized chime on startup.");
                 ToggleSwitch("Check for updates", &Config::auto_update, "Check GitHub Releases at startup and stage a newer DLL.");
                 if (ImGui::Button("Replay Startup Screen", ImVec2(-1.f, 28.f)))
@@ -1579,7 +1579,7 @@ void Menu(bool renderMenu)
         }
 
         ImGui::EndChild();
-        ImGui::TextDisabled("INSERT: Toggle Menu  |  END: Panic Disable  |  HP's Menu v117");
+        ImGui::TextDisabled("INSERT: Toggle Menu  |  END: Panic Disable  |  hpsInternalMenu v117");
     }
     ImGui::EndChild();
 
