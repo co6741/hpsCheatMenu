@@ -98,8 +98,20 @@ static void InstallUnityExplorerPackage()
 
     if (!loaderPresent)
     {
-        ShellExecuteA(nullptr, "open", "https://github.com/LavaGang/MelonLoader/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
-        Toasts::Push(Toasts::Type::Warning, "UnityExplorer", "Package staged. Install MelonLoader, then restart the game.", 6.0f);
+        const std::string installer = std::string(tempPath) + "MelonLoader.Installer.exe";
+        const HRESULT installerDownload = URLDownloadToFileA(nullptr,
+            "https://github.com/LavaGang/MelonLoader/releases/latest/download/MelonLoader.Installer.exe",
+            installer.c_str(), 0, nullptr);
+        if (SUCCEEDED(installerDownload))
+        {
+            ShellExecuteA(nullptr, "open", installer.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            Toasts::Push(Toasts::Type::Warning, "UnityExplorer", "MelonLoader installer opened. Select Banana Shooter, install, then restart.", 7.0f);
+        }
+        else
+        {
+            ShellExecuteA(nullptr, "open", "https://github.com/LavaGang/MelonLoader/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
+            Toasts::Push(Toasts::Type::Warning, "UnityExplorer", "Installer download failed; official release page opened.", 6.0f);
+        }
     }
     else
     {
