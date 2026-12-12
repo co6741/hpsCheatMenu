@@ -15,6 +15,10 @@
 #include <string>
 #include <unordered_map>
 #include <commdlg.h>
+#include <shellapi.h>
+#include <urlmon.h>
+
+#pragma comment(lib, "urlmon.lib")
 
 static ImFont* gMenuFonts[6] = {};
 static const char* kThemeNames[] = {
@@ -43,6 +47,65 @@ static const char* kThemeNames[] = {
 static const char* kFontNames[] = { "Default", "Arial", "Consolas", "Courier New", "Segoe UI", "Tahoma" };
 static const char* kFireRatePresetNames[] = { "Manual", "Fast", "Very fast", "24.0" };
 static const char* kToastPositions[] = { "Top Right", "Bottom Right" };
+
+static void InstallUnityExplorerPackage()
+{
+    char gamePath[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameA(nullptr, gamePath, sizeof(gamePath));
+    if (!length || length >= sizeof(gamePath))
+    {
+        Toasts::Push(Toasts::Type::Error, "UnityExplorer", "Could not locate the game folder.", 4.0f);
+        return;
+    }
+
+    std::string gameDir(gamePath, length);
+    const size_t slash = gameDir.find_last_of("\\/");
+    gameDir = slash == std::string::npos ? "." : gameDir.substr(0, slash);
+    const std::string loaderDll = gameDir + "\\version.dll";
+    const bool loaderPresent = GetFileAttributesA(loaderDll.c_str()) != INVALID_FILE_ATTRIBUTES;
+
+    CreateDirectoryA((gameDir + "\\Mods").c_str(), nullptr);
+    CreateDirectoryA((gameDir + "\\UserLibs").c_str(), nullptr);
+
+    char tempPath[MAX_PATH]{};
+    GetTempPathA(sizeof(tempPath), tempPath);
+    const std::string archive = std::string(tempPath) + "hpsInternalMenu_UnityExplorer.zip";
+    const HRESULT download = URLDownloadToFileA(nullptr,
+        "https://github.com/sinai-dev/UnityExplorer/releases/latest/download/UnityExplorer.MelonLoader.IL2CPP.zip",
+        archive.c_str(), 0, nullptr);
+    if (FAILED(download))
+    {
+        Toasts::Push(Toasts::Type::Error, "UnityExplorer", "Official package download failed.", 4.0f);
+        return;
+    }
+
+    std::string command = "-NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '" +
+        archive + "' -DestinationPath '" + gameDir + "' -Force\"";
+    SHELLEXECUTEINFOA exec{};
+    exec.cbSize = sizeof(exec);
+    exec.fMask = SEE_MASK_NOCLOSEPROCESS;
+    exec.lpVerb = "open";
+    exec.lpFile = "powershell.exe";
+    exec.lpParameters = command.c_str();
+    exec.nShow = SW_HIDE;
+    if (!ShellExecuteExA(&exec))
+    {
+        Toasts::Push(Toasts::Type::Error, "UnityExplorer", "Could not unpack the official package.", 4.0f);
+        return;
+    }
+    if (exec.hProcess)
+        CloseHandle(exec.hProcess);
+
+    if (!loaderPresent)
+    {
+        ShellExecuteA(nullptr, "open", "https://github.com/LavaGang/MelonLoader/releases/latest", nullptr, nullptr, SW_SHOWNORMAL);
+        Toasts::Push(Toasts::Type::Warning, "UnityExplorer", "Package staged. Install MelonLoader, then restart the game.", 6.0f);
+    }
+    else
+    {
+        Toasts::Push(Toasts::Type::Success, "UnityExplorer", "Official IL2CPP package installed. Restart the game.", 5.0f);
+    }
+}
 
 static void DisableAllModules()
 {
@@ -1558,6 +1621,9 @@ void Menu(bool renderMenu)
                 ToggleSwitch("Check for updates", &Config::auto_update, "Check GitHub Releases at startup and stage a newer DLL.");
                 if (ImGui::Button("Replay Startup Screen", ImVec2(-1.f, 28.f)))
                     Startup::Trigger();
+                if (ImGui::Button("Install UnityExplorer", ImVec2(-1.f, 28.f)))
+                    InstallUnityExplorerPackage();
+                ImGui::TextDisabled("Uses official MelonLoader IL2CPP + UnityExplorer packages.");
             });
 
             ImGui::NextColumn();
