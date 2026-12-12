@@ -76,11 +76,11 @@ namespace
             return false;
         slash[1] = '\0';
         std::string destination(modulePath);
-        destination += "hpsInternal.dll.update";
+        destination += "hpsInternalMenu.dll.update";
 
         std::string binary;
         const std::wstring path = L"/co6741/hpsCheatMenu/releases/download/" +
-            std::wstring(tag.begin(), tag.end()) + L"/hpsInternal.dll";
+            std::wstring(tag.begin(), tag.end()) + L"/hpsInternalMenu.dll";
         if (!HttpGet(L"github.com", path, binary, L"application/octet-stream") || binary.empty())
             return false;
 
@@ -110,7 +110,7 @@ namespace Updater
                 return;
 
             if (DownloadLatest(module, tag))
-                Toasts::Push(Toasts::Type::Success, "Update ready", "Restart and replace hpsInternal.dll.update.", 6.0f);
+            Toasts::Push(Toasts::Type::Success, "Update ready", "Restart and replace hpsInternalMenu.dll.update.", 6.0f);
             else
                 Toasts::Push(Toasts::Type::Warning, "Update found", "Download failed; check GitHub Releases.", 5.0f);
         }).detach();
