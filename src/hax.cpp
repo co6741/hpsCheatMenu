@@ -185,6 +185,10 @@ namespace
     bool SetTransformPositionSafe(UnityEngine_Transform_o* transform, const MethodInfo* setter,
         float x, float y, float z);
     UnityEngine_Camera_o* GetMainCameraSafe(const MethodInfo* getter);
+    struct Il2CppException;
+    using il2cpp_runtime_invoke_t = Il2CppObject* (*)(const MethodInfo*, void*, void**, Il2CppException**);
+    il2cpp_runtime_invoke_t g_runtimeInvoke{};
+    const MethodInfo* g_getText{};
 
     void PollFireModeSwitch()
     {
@@ -238,15 +242,45 @@ namespace
         {
             if (!player)
                 return false;
-            // ClientPlayer.Username was removed from the current build.  Keep
-            // the tracker safe and use the requested local display name when
-            // available; remote labels are filled by the current UI path.
             const bool isLocal = *reinterpret_cast<const bool*>(
                 reinterpret_cast<uintptr_t>(player) + 0x3A);
+
+            // Current ClientPlayer no longer exposes Username. The visible
+            // name is stored by the TMP label at +0x68, so read its text
+            // property through IL2CPP metadata instead of using a stale field
+            // offset. This works for both local and remote players.
+            if (InitRainbowInterop() && g_getText && g_runtimeInvoke)
+            {
+                void* nameText = *reinterpret_cast<void**>(
+                    reinterpret_cast<uintptr_t>(player) + 0x68);
+                if (nameText)
+                {
+                    Il2CppException* exception = nullptr;
+                    auto* value = reinterpret_cast<System_String_o*>(
+                        g_runtimeInvoke(g_getText, nameText, nullptr, &exception));
+                    if (!exception && value && value->fields._stringLength > 0)
+                    {
+                        const auto length = static_cast<size_t>(value->fields._stringLength);
+                        const auto copyLength = (std::min)(length, capacity - 1);
+                        const auto* chars = reinterpret_cast<const char16_t*>(
+                            &value->fields._firstChar);
+                        size_t written = 0;
+                        for (; written < copyLength; ++written)
+                        {
+                            const char16_t ch = chars[written];
+                            output[written] = ch < 0x80 ? static_cast<char>(ch) : '?';
+                        }
+                        output[written] = '\0';
+                        if (output[0])
+                            return true;
+                    }
+                }
+            }
+
             if (isLocal && Config::custom_name[0])
                 std::snprintf(output, capacity, "%s", Config::custom_name);
             else
-                std::snprintf(output, capacity, "%s", isLocal ? "Local" : "Player");
+                std::snprintf(output, capacity, "%s", isLocal ? "Local" : "Unknown");
             return output[0] != '\0';
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
@@ -291,14 +325,12 @@ namespace
         }
     }
 
-    struct Il2CppException;
     using il2cpp_domain_get_t = void* (*)();
     using il2cpp_domain_assembly_open_t = const void* (*)(void*, const char*);
     using il2cpp_assembly_get_image_t = const void* (*)(const void*);
     using il2cpp_class_from_name_t = Il2CppClass* (*)(const void*, const char*, const char*);
     using il2cpp_class_get_method_from_name_t = const MethodInfo* (*)(Il2CppClass*, const char*, int);
     using il2cpp_type_get_object_t = Il2CppObject* (*)(const Il2CppType*);
-    using il2cpp_runtime_invoke_t = Il2CppObject* (*)(const MethodInfo*, void*, void**, Il2CppException**);
     using tMaterialColor = void(__fastcall*)(UnityEngine_Material_o*, UnityEngine_Color_o, const MethodInfo*);
 
     il2cpp_domain_get_t g_domainGet{};
@@ -307,7 +339,6 @@ namespace
     il2cpp_class_from_name_t g_classFromName{};
     il2cpp_class_get_method_from_name_t g_methodFromName{};
     il2cpp_type_get_object_t g_typeGetObject{};
-    il2cpp_runtime_invoke_t g_runtimeInvoke{};
     tMaterialColor g_materialColor{};
     using il2cpp_string_new_t = System_String_o* (*)(const char*);
     il2cpp_string_new_t g_stringNew{};
@@ -435,7 +466,7 @@ namespace
 
     bool InitRainbowInterop()
     {
-        if (g_getGameObject && g_getComponentsInChildren && g_getMaterial && g_materialColor)
+        if (g_getGameObject && g_getComponentsInChildren && g_getMaterial && g_getText && g_materialColor)
             return true;
 
         HMODULE gameAssembly = GetModuleHandleA("GameAssembly.dll");
@@ -475,6 +506,16 @@ namespace
         g_getGameObject = g_methodFromName(component, "get_gameObject", 0);
         g_getComponentsInChildren = g_methodFromName(gameObject, "GetComponentsInChildren", 2);
         g_getMaterial = g_methodFromName(renderer, "get_material", 0);
+
+        const void* textAssembly = g_assemblyOpen(domain, "Unity.TextMeshPro");
+        if (!textAssembly)
+            textAssembly = g_assemblyOpen(domain, "Unity.TextMeshPro.dll");
+        if (textAssembly)
+        {
+            const void* textImage = g_assemblyGetImage(textAssembly);
+            if (Il2CppClass* tmpText = textImage ? g_classFromName(textImage, "TMPro", "TMP_Text") : nullptr)
+                g_getText = g_methodFromName(tmpText, "get_text", 0);
+        }
         if (Il2CppClass* cameraClass = g_classFromName(image, "UnityEngine", "Camera"))
         {
             g_getMainCamera = g_methodFromName(cameraClass, "get_main", 0);
