@@ -235,7 +235,6 @@ void Minimap::RenderESP()
 {
     if ((!Config::player_esp && !Config::esp_tracers && !Config::offscreen_arrows) ||
         !Globals::Net::isConnected.load(std::memory_order_relaxed) ||
-        !Globals::Net::gameStarted.load(std::memory_order_relaxed) ||
         !Globals::Gui::window || !Globals::Hax::oCurrent || !Globals::Hax::oWorldToScreenPoint)
         return;
 

@@ -549,8 +549,7 @@ static void DrawHudOverlays()
     }
 
     if ((Config::player_esp || Config::esp_tracers) &&
-        Globals::Net::isConnected.load(std::memory_order_relaxed) &&
-        Globals::Net::gameStarted.load(std::memory_order_relaxed))
+        Globals::Net::isConnected.load(std::memory_order_relaxed))
     {
         std::vector<Globals::PlayerSnapshot> snapshots;
         {
