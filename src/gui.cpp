@@ -729,6 +729,8 @@ static void DrawKoenigseggBadge()
         return;
 
     const bool jesko = Config::theme_index == kJeskoTheme;
+    if (!jesko)
+        return;
     const bool carbon = Config::theme_index == kNakedCarbonTheme;
     const ImVec4 red = ImVec4(0.95f, 0.05f, 0.08f, 1.f);
     const ImVec4 silver = ImVec4(0.82f, 0.86f, 0.92f, 1.f);
